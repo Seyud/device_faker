@@ -22,7 +22,10 @@
 //!
 //! 发布语义（喂给 companion 的 `handle_fg_event`）：
 //! - 某 uid 进入 TOP → 发布该包名（A 前台）；
-//! - 当前 TOP uid 离开（含 GONE）→ 发布 `-`（过渡态，保持现状，D1）；
+//! - 当前 TOP uid 离开 → 发布剩余集合（可能为空 = `-` 过渡态，保持现状，D1）；
+//! - 任何 uid 的进程死亡（GONE）→ **无条件**发布一次当前集合，哪怕集合没变
+//!   （否则"会话进程在非 TOP 状态死亡"永远收不到下一次事件，见
+//!   `on_process_gone` 的注释）；
 //! - 下一个 TOP 事件（无论配置与否）→ 触发真正的 apply/restore。
 //!
 //! 失败兜底：无法注册（无 binder/服务不可用）→ 0.5s `dumpsys window` 轮询
@@ -110,12 +113,34 @@ impl UidObserverState {
             top.iter().copied().collect()
         };
 
-        // ② 解析成包名集合（miss 时重读 packages.list 定向刷新）。
+        self.publish(&uids, uid, TopEvent::StateChanged(is_top));
+    }
+
+    /// 进程死亡（`onUidGone`）：**无论该 uid 是否在 TOP 集合里都发布一次**。
+    ///
+    /// `on_top_change` 是「集合变化才发布」的边沿触发。会话进程在**非 TOP 状态**
+    /// 死亡时集合本来就不含它 ⇒ `remove` 返回 false ⇒ 一个事件都不发 ⇒ companion
+    /// 的搭车式回收（D5）永远等不到下一次前台事件，全局伪装值就一直留在属性区里
+    /// （真机实测：force-stop 后 `getprop ro.product.model` 仍是伪装值，直到另有
+    /// app 进入 TOP 才恢复）。GONE 是一次性的确定性通知，不存在刷屏，故不去重。
+    fn on_process_gone(&self, uid: i32) {
+        let uids: Vec<i32> = {
+            let mut top = self.top_uids.lock().unwrap();
+            top.remove(&uid);
+            top.iter().copied().collect()
+        };
+
+        self.publish(&uids, uid, TopEvent::Gone);
+    }
+
+    /// ② 解析成包名集合（miss 时重读 packages.list 定向刷新）；③ 先落基线、
+    /// 再喂 companion（Apply 用 `current_top()` 关掉竞态）。
+    fn publish(&self, uids: &[i32], changed_uid: i32, event: TopEvent) {
         let (changed_pkg, pkgs) = {
             let mut map = self.uid_to_pkg.lock().unwrap();
-            let changed_pkg = pkg_for_uid(&mut map, uid).unwrap_or_else(|| "-".to_string());
+            let changed_pkg = pkg_for_uid(&mut map, changed_uid).unwrap_or_else(|| "-".to_string());
             let mut pkgs: Vec<String> = Vec::with_capacity(uids.len());
-            for u in uids {
+            for &u in uids {
                 if let Some(p) = pkg_for_uid(&mut map, u)
                     && !pkgs.contains(&p)
                 {
@@ -125,15 +150,28 @@ impl UidObserverState {
             (changed_pkg, pkgs)
         };
 
-        // ③ 先落基线、再喂 companion（Apply 用 current_top() 关掉竞态）。
-        if is_top {
-            info!("fg observer: uid {uid} entered TOP -> {changed_pkg} (top={pkgs:?})");
-        } else {
-            info!("fg observer: uid {uid} left TOP -> {changed_pkg} (top={pkgs:?})");
+        match event {
+            TopEvent::StateChanged(true) => {
+                info!("fg observer: uid {changed_uid} entered TOP -> {changed_pkg} (top={pkgs:?})");
+            }
+            TopEvent::StateChanged(false) => {
+                info!("fg observer: uid {changed_uid} left TOP -> {changed_pkg} (top={pkgs:?})");
+            }
+            TopEvent::Gone => {
+                info!("fg observer: uid {changed_uid} gone -> {changed_pkg} (top={pkgs:?})");
+            }
         }
         *CURRENT_TOP.lock().unwrap() = pkgs.clone();
         (self.sink)(&pkgs);
     }
+}
+
+/// 一次 TOP 集合发布事件的来源。
+enum TopEvent {
+    /// `onUidStateChanged` 引起的集合变化；`true` = 进入 TOP。
+    StateChanged(bool),
+    /// `onUidGone`：进程已消失。集合可能因此变化，也可能根本没变。
+    Gone,
 }
 
 /// uid → 包名；miss 时重读 `/data/system/packages.list` 后重试。
@@ -162,7 +200,7 @@ impl IUidObserver for UidObserverState {
 
     fn r#onUidGone(&self, uid: i32, _disabled: bool) -> rsbinder::BinderResult<()> {
         debug!("fg observer: onUidGone uid={uid}");
-        self.on_top_change(uid, false);
+        self.on_process_gone(uid);
         Ok(())
     }
 
