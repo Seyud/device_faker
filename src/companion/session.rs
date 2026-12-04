@@ -124,7 +124,12 @@ pub(super) fn deactivate_session(sess: &mut Session, focused: &str) {
             sess.package
         );
     }
-    if let Err(e) = restore_density(sess.originals.orig_density) {
+    // 只有本次会话真的改过密度（spec 里有 dpi）才需要还原；没配 dpi 的会话
+    // 从未调用过 `wm density`，此时 `orig_density` 只是 Apply 时的采样占位（None），
+    // 无条件还原会执行 `wm density reset`，把用户自己在系统里设的全局密度覆写清掉。
+    if sess.spec.density.is_some()
+        && let Err(e) = restore_density(sess.originals.orig_density)
+    {
         error!(
             "FG handoff: density restore failed for '{}': {e}",
             sess.package
