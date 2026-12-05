@@ -23,7 +23,16 @@
     </template>
 
     <template v-else>
-      <div v-for="app in apps" :key="app.packageName" class="app-card" @click="emit('select', app)">
+      <div
+        v-for="app in apps"
+        :key="app.packageName"
+        class="app-card"
+        role="button"
+        tabindex="0"
+        @click="emit('select', app)"
+        @keydown.enter.prevent="emit('select', app)"
+        @keydown.space.prevent="emit('select', app)"
+      >
         <div class="app-icon-container" :data-package="app.packageName">
           <div
             v-if="
@@ -52,18 +61,18 @@
           <h3 class="app-name">{{ app.appName }}</h3>
           <p class="app-package">{{ app.packageName }}</p>
           <div class="app-status-group">
-            <p v-if="app.configured && app.inherited" class="app-status inherited">
+            <span v-if="app.configured && app.inherited" class="badge badge--info">
               <Link :size="14" />
               {{ t('apps.status.inherited') }}
-            </p>
-            <p v-else-if="app.configured" class="app-status configured">
+            </span>
+            <span v-else-if="app.configured" class="badge badge--success">
               <Check :size="14" />
               {{ t('apps.status.configured') }}
-            </p>
-            <p v-else class="app-status unconfigured">{{ t('apps.status.unconfigured') }}</p>
-            <p v-if="!isInstalled(app)" class="app-status not-installed">
+            </span>
+            <span v-else class="badge badge--muted">{{ t('apps.status.unconfigured') }}</span>
+            <span v-if="!isInstalled(app)" class="badge badge--danger">
               {{ t('apps.status.not_installed') }}
-            </p>
+            </span>
           </div>
         </div>
         <div class="app-actions">
@@ -72,7 +81,7 @@
       </div>
 
       <div v-if="apps.length === 0" class="empty-state">
-        <Smartphone :size="64" class="empty-icon" />
+        <Smartphone :size="56" class="empty-icon" />
         <p class="empty-text">{{ emptyText }}</p>
       </div>
     </template>
@@ -142,14 +151,15 @@ onUnmounted(() => {
 .apps-list .app-card {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1rem;
-  border-radius: 0.75rem;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-md);
   background: var(--card-bg);
   border: 1px solid var(--border);
-  box-shadow: 0 1px 4px var(--shadow);
+  box-shadow: var(--shadow-sm);
   /* 只过渡反馈需要的属性;box-shadow/背景过渡在滚动列表里是纯浪费 */
   transition: transform 0.15s ease;
+  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -161,7 +171,6 @@ onUnmounted(() => {
 
 .apps-list .app-card:active {
   transform: scale(0.98);
-  box-shadow: 0 1px 3px var(--shadow);
 }
 
 .app-icon-container {
@@ -172,8 +181,9 @@ onUnmounted(() => {
   width: 48px;
   height: 48px;
   flex-shrink: 0;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   overflow: hidden;
+  background: var(--surface-muted);
 }
 
 @keyframes shimmer {
@@ -189,7 +199,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -229,66 +239,15 @@ onUnmounted(() => {
 .app-status-group {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.375rem;
   flex-wrap: wrap;
-}
-
-.app-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  padding: 0.125rem 0.5rem;
-  border-radius: 0.25rem;
-}
-
-.app-status.configured {
-  background: rgba(34, 197, 94, 0.1);
-  color: #22c55e;
-}
-
-.app-status.inherited {
-  background: rgba(59, 130, 246, 0.12);
-  color: #3b82f6;
-}
-
-.app-status.unconfigured {
-  background: rgba(156, 163, 175, 0.1);
-  color: var(--text-secondary);
-}
-
-.app-status.not-installed {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
 }
 
 .app-actions {
   display: flex;
   align-items: center;
   color: var(--text-secondary);
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 3rem 1rem;
-  text-align: center;
-  /* 空态占满整行（列表在宽屏下是网格） */
-  grid-column: 1 / -1;
-}
-
-.empty-icon {
-  color: var(--text-secondary);
-  opacity: 0.3;
-  margin-bottom: 1rem;
-}
-
-.empty-text {
-  font-size: 1.125rem;
-  font-weight: 500;
-  color: var(--text);
+  opacity: 0.7;
 }
 
 .skeleton-item {
@@ -318,7 +277,7 @@ onUnmounted(() => {
   left: 0;
   width: 100%;
   height: 100%;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   z-index: 1;
 }
 

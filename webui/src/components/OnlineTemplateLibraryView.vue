@@ -315,7 +315,7 @@ onMounted(() => {
   border-radius: 1.25rem;
   border: 1px solid rgba(148, 163, 184, 0.2);
   background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(244, 248, 255, 0.9)), var(--card);
+    linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(244, 248, 255, 0.9)), var(--card-bg);
   box-shadow: 0 20px 45px rgba(15, 23, 42, 0.07);
 }
 
@@ -323,7 +323,8 @@ onMounted(() => {
 .dark .control-panel,
 .dark .status-strip,
 .dark .warning-banner {
-  background: linear-gradient(160deg, rgba(15, 23, 42, 0.88), rgba(30, 41, 59, 0.82)), var(--card);
+  background:
+    linear-gradient(160deg, rgba(15, 23, 42, 0.88), rgba(30, 41, 59, 0.82)), var(--card-bg);
   border-color: rgba(148, 163, 184, 0.14);
   box-shadow: 0 22px 48px rgba(2, 6, 23, 0.34);
 }

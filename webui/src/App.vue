@@ -64,6 +64,7 @@
         v-for="page in nav.pages.value"
         :key="page.id"
         :class="['nav-item', { active: nav.activePage.value === page.id }]"
+        :aria-current="nav.activePage.value === page.id ? 'page' : undefined"
         @pointerdown="primePage(page.id)"
         @click.stop="handleNavClick(page.id)"
       >
@@ -230,9 +231,9 @@ onUnmounted(() => {
   padding-left: 1rem;
   padding-right: 1rem;
   padding-bottom: 1rem;
-  border-radius: 0 0 1rem 1rem;
-  margin-bottom: 0.5rem;
-  box-shadow: 0 4px 12px var(--shadow);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  margin-bottom: 0.75rem;
+  box-shadow: var(--shadow-md);
   position: relative;
   overflow: hidden;
   background: var(--card-bg);
@@ -244,7 +245,7 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-end) 100%);
-  opacity: 0.08;
+  opacity: 0.06;
   z-index: 0;
 }
 
@@ -256,7 +257,7 @@ onUnmounted(() => {
   -webkit-text-fill-color: transparent;
   background-clip: text;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.5rem;
   line-height: 1;
   position: relative;
@@ -264,11 +265,17 @@ onUnmounted(() => {
 }
 
 .version {
-  font-size: 1rem;
-  font-weight: 400;
+  font-size: 0.75rem;
+  font-weight: 500;
+  /* 标题是渐变文字，胶囊要自带实底，否则会跟着透明 */
+  -webkit-text-fill-color: var(--text-secondary);
   color: var(--text-secondary);
   line-height: 1;
-  padding-bottom: 0.1rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
 }
 
 .main-content {
@@ -339,7 +346,7 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 0.875rem;
   padding: 1.5rem;
-  border-radius: 1rem;
+  border-radius: var(--radius-lg);
   min-height: 14rem;
 }
 
@@ -374,30 +381,30 @@ onUnmounted(() => {
 
 .bottom-nav {
   /* 纵向内边距抽成变量：滑块（.nav-thumb）的上下 inset 要和它对齐 */
-  --nav-pad-y: 0.75rem;
+  --nav-pad-y: 0.625rem;
   display: flex;
   justify-content: space-around;
   align-items: center;
   padding: var(--nav-pad-y) 0;
   /* 横向拖动留给指针手势（滑块切页），纵向仍允许系统滚动/手势 */
   touch-action: pan-y;
-  border-radius: 1rem 1rem 0 0;
-  box-shadow: 0 -4px 12px var(--shadow);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: 0 -4px 16px var(--shadow);
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
   z-index: 100;
   pointer-events: auto;
-  background: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid rgba(255, 255, 255, 0.4);
+  border-top: 1px solid rgba(255, 255, 255, 0.5);
 }
 
 .dark .bottom-nav {
   background: rgba(30, 41, 59, 0.85);
   backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid rgba(51, 65, 85, 0.4);
+  border-top: 1px solid rgba(51, 65, 85, 0.5);
 }
 
 /*
@@ -411,9 +418,9 @@ onUnmounted(() => {
   bottom: var(--nav-pad-y);
   left: 0;
   z-index: 0;
-  border-radius: 0.5rem;
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18) 0%, rgba(168, 85, 247, 0.18) 100%);
-  box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.16);
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--primary-soft) 0%, var(--accent-soft) 100%);
+  box-shadow: inset 0 0 0 1px var(--primary-soft-strong);
   pointer-events: none;
   will-change: transform;
   transition:
@@ -446,7 +453,7 @@ onUnmounted(() => {
     color 0.2s ease,
     background-color 0.2s ease,
     transform 0.2s ease;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -455,7 +462,7 @@ onUnmounted(() => {
 }
 
 .nav-item:active {
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.15) 0%, rgba(168, 85, 247, 0.15) 100%);
+  background: linear-gradient(135deg, var(--primary-soft) 0%, var(--accent-soft) 100%);
   transform: scale(0.95);
 }
 
@@ -466,12 +473,13 @@ onUnmounted(() => {
 }
 
 .nav-item.active svg {
-  filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.5));
+  filter: drop-shadow(0 0 8px var(--primary-soft-strong));
 }
 
 .nav-label {
   font-size: 0.75rem;
   font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 /*
@@ -493,9 +501,9 @@ onUnmounted(() => {
     bottom: calc(0.75rem + var(--safe-area-inset-bottom, 0px));
     padding: var(--nav-pad-y);
     gap: 0.25rem;
-    border-radius: 1.25rem;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    box-shadow: 0 8px 28px var(--shadow);
+    border-radius: var(--radius-xl);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    box-shadow: var(--shadow-lg);
   }
 
   .dark .bottom-nav {

@@ -74,7 +74,7 @@ watch(searchQuery, (value) => {
 }
 
 .page-title {
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   font-weight: 600;
   color: var(--text);
   line-height: 1.3;
@@ -113,13 +113,22 @@ watch(searchQuery, (value) => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--card);
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm);
   flex: 1;
   max-width: 400px;
   min-width: 200px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.search-wrapper:focus-within {
+  border-color: var(--primary);
+  box-shadow: var(--ring);
 }
 
 .search-icon {
@@ -147,12 +156,14 @@ watch(searchQuery, (value) => {
   justify-content: center;
   width: 20px;
   height: 20px;
-  background: var(--background);
+  background: var(--surface-muted);
   border: none;
   border-radius: 50%;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
   flex-shrink: 0;
 }
 
@@ -166,16 +177,22 @@ watch(searchQuery, (value) => {
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  padding: 0.625rem 0.75rem;
+  height: 2.5rem;
+  padding: 0 0.875rem;
   min-width: 0;
   background: var(--primary);
   color: white;
-  border: none;
-  border-radius: 0.5rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.1;
-  transition: all 0.2s ease;
+  cursor: pointer;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -202,9 +219,9 @@ watch(searchQuery, (value) => {
 }
 
 .add-btn.secondary {
-  background: var(--card);
+  background: var(--card-bg);
   color: var(--text);
-  border: 1px solid var(--border);
+  border-color: var(--border);
 }
 
 .add-btn:active {

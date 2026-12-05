@@ -17,7 +17,7 @@
     />
 
     <div v-if="entries.length === 0" class="empty-state">
-      <FileText :size="64" class="empty-icon" />
+      <FileText :size="56" class="empty-icon" />
       <p class="empty-text">{{ emptyText }}</p>
       <p v-if="isSearching" class="empty-hint">{{ t('templates.search.no_results') }}</p>
       <p v-else class="empty-hint">{{ t('templates.empty.hint') }}</p>
@@ -70,34 +70,8 @@ const emptyText = computed(() => {
 }
 
 .empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 3rem 1rem;
-  text-align: center;
-  border-radius: 1rem;
-  background: var(--card);
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
   border: 1px solid var(--border);
-  /* 空态占满整行（列表在宽屏下是网格） */
-  grid-column: 1 / -1;
-}
-
-.empty-icon {
-  color: var(--text-secondary);
-  opacity: 0.3;
-  margin-bottom: 1rem;
-}
-
-.empty-text {
-  font-size: 1.125rem;
-  font-weight: 500;
-  color: var(--text);
-  margin-bottom: 0.5rem;
-}
-
-.empty-hint {
-  font-size: 0.875rem;
-  color: var(--text-secondary);
 }
 </style>

@@ -5,7 +5,7 @@
 -->
 
 <template>
-  <div class="template-card glass-effect">
+  <div class="template-card surface-card">
     <div class="template-header">
       <div class="template-info">
         <h3 class="template-name">{{ name }}</h3>
@@ -124,19 +124,16 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
+/* 模板卡在网格里滚动：与 AppList 同理，不用 .glass-effect（backdrop-filter
+ * 在滚动中逐帧模糊必然掉帧），改用不透明的 .surface-card。 */
 .template-card {
-  padding: 1.25rem;
-  border-radius: 1rem;
-  box-shadow: 0 2px 8px var(--shadow);
+  padding: 1.125rem 1.25rem;
+  border-radius: var(--radius-lg);
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   position: relative;
-  transform: translateZ(0);
   contain: layout style paint;
-  box-shadow:
-    0 2px 8px var(--shadow),
-    0 0 0 0 transparent;
 }
 
 .template-header {
@@ -185,13 +182,17 @@ const { t } = useI18n()
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  background: var(--background);
+  width: 34px;
+  height: 34px;
+  background: var(--surface-muted);
   border: none;
-  border-radius: 0.5rem;
-  color: var(--text);
-  transition: all 0.2s ease;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -204,29 +205,32 @@ const { t } = useI18n()
 }
 
 .icon-btn.danger:active {
-  background: #ef4444;
+  background: var(--danger);
 }
 
 .template-details {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.375rem;
 }
 
 .detail-item {
   display: flex;
   gap: 0.5rem;
   font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .detail-label {
   color: var(--text-secondary);
-  min-width: 100px;
+  min-width: 6.5rem;
+  flex-shrink: 0;
 }
 
 .detail-value {
   color: var(--text);
   flex: 1;
+  min-width: 0;
   word-break: break-all;
 }
 
@@ -234,23 +238,28 @@ const { t } = useI18n()
   margin-top: 0.75rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
 .meta-item {
   display: flex;
   gap: 0.5rem;
-  margin-bottom: 0.375rem;
   font-size: 0.8125rem;
+  line-height: 1.5;
 }
 
 .meta-label {
   color: var(--text-secondary);
-  min-width: 100px;
+  min-width: 6.5rem;
+  flex-shrink: 0;
 }
 
 .meta-value {
   color: var(--text);
   flex: 1;
+  min-width: 0;
   word-break: break-word;
 }
 

@@ -528,7 +528,7 @@ watch(templateEntries, () => {
 
 .transfer-tab {
   border: 1px solid var(--border);
-  background: var(--card);
+  background: var(--card-bg);
   color: var(--text-secondary);
   border-radius: 999px;
   padding: 0.625rem 1rem;
@@ -621,7 +621,7 @@ watch(templateEntries, () => {
 .primary-action {
   border: 1px solid var(--border);
   border-radius: 0.75rem;
-  background: var(--card);
+  background: var(--card-bg);
   color: var(--text);
   padding: 0.75rem 1rem;
   font-size: 0.875rem;

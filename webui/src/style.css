@@ -5,6 +5,7 @@
  */
 
 :root {
+  /* ── 品牌色 ─────────────────────────────────────────── */
   --primary: #0ea5e9;
   --primary-light: #38bdf8;
   --secondary: #8b5cf6;
@@ -12,12 +13,43 @@
   --accent-light: #c084fc;
   --gradient-start: #0ea5e9;
   --gradient-end: #a855f7;
-  --background: #f9fafb;
+  /* 品牌色的低透明度派生：底栏滑块、选中态、按下态都用它，避免到处硬编码 rgba */
+  --primary-soft: rgba(14, 165, 233, 0.12);
+  --primary-soft-strong: rgba(14, 165, 233, 0.2);
+  --accent-soft: rgba(168, 85, 247, 0.12);
+
+  /* ── 语义色 ─────────────────────────────────────────── */
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --info: #3b82f6;
+
+  /* ── 表面与文字 ─────────────────────────────────────── */
+  --background: #f4f6f9;
   --card-bg: #ffffff;
+  /* 卡片内的次级表面（图标块、列表项、代码块） */
+  --surface-muted: #f4f6f9;
   --text: #1f2937;
   --text-secondary: #6b7280;
   --border: #e5e7eb;
-  --shadow: rgba(0, 0, 0, 0.05);
+  --hover: rgba(148, 163, 184, 0.14);
+  --primary-color-light: rgba(14, 165, 233, 0.1);
+
+  /* ── 阴影（单一来源，卡片/弹窗/底栏都从这里取） ─────── */
+  --shadow: rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 12px 40px rgba(15, 23, 42, 0.16);
+
+  /* ── 圆角 ───────────────────────────────────────────── */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+
+  /* ── 焦点环 ─────────────────────────────────────────── */
+  --ring: 0 0 0 3px rgba(14, 165, 233, 0.35);
+
   /*
    * 宽屏（平板 / 折叠屏展开态 / 手机横屏 / 桌面窗口）适配的几个关键尺度：
    * 内容列上限、弹窗上限。手机竖屏永远够不到，等于零影响。
@@ -29,10 +61,17 @@
 .dark {
   --background: #0f172a;
   --card-bg: #1e293b;
+  --surface-muted: #172033;
   --text: #f3f4f6;
   --text-secondary: #94a3b8;
   --border: #334155;
+  --hover: rgba(148, 163, 184, 0.16);
+  --primary-color-light: rgba(14, 165, 233, 0.16);
   --shadow: rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --ring: 0 0 0 3px rgba(56, 189, 248, 0.4);
 
   /* Element Plus 深色模式变量覆盖 */
   --el-bg-color: #1e293b;
@@ -95,13 +134,14 @@ body {
   scrollbar-gutter: stable;
 }
 
-/* 毛玻璃效果 */
+/* 毛玻璃效果：只用于浮层（底栏、状态卡、设置卡、弹窗容器）。
+ * 滚动列表里的卡片一律用 .surface-card —— backdrop-filter 在滚动中逐帧
+ * 高斯模糊必然掉帧，列表必须走不透明背景。 */
 .glass-effect {
   background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(12px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: 0 8px 32px rgba(14, 165, 233, 0.15);
-  /* 确保布局稳定 */
+  box-shadow: var(--shadow-md);
   box-sizing: border-box;
   width: 100%;
   position: relative;
@@ -114,8 +154,16 @@ body {
 .dark .glass-effect {
   background: rgba(30, 41, 59, 0.85);
   border: 1px solid rgba(51, 65, 85, 0.5);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-md);
   backdrop-filter: blur(12px) saturate(140%);
+}
+
+/* 键盘可达性：按钮与自绘可点击元素共用一个焦点环（鼠标/触摸不触发）。
+ * 输入框不在此列 —— 它们由各自的容器（.search-wrapper / .el-input__wrapper）
+ * 负责焦点反馈，否则会出现「容器 + 输入框」双层焦点环。 */
+:where(a, button, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
 }
 
 /* 强制主题切换时的样式重绘 */
@@ -176,6 +224,18 @@ body {
 
 .el-loading-spinner {
   pointer-events: none !important;
+  margin-top: 2rem;
+}
+
+.el-loading-spinner .circular {
+  width: 42px;
+  height: 42px;
+  color: var(--primary) !important;
+}
+
+.el-loading-spinner .path {
+  stroke: var(--primary) !important;
+  stroke-width: 3;
 }
 
 /* 确保 dialog overlay 关闭后完全移除 */
@@ -207,21 +267,6 @@ body {
 
 .bottom-nav .nav-item {
   pointer-events: auto !important;
-}
-
-.el-loading-spinner {
-  margin-top: 2rem;
-}
-
-.el-loading-spinner .circular {
-  width: 42px;
-  height: 42px;
-  color: var(--primary) !important;
-}
-
-.el-loading-spinner .path {
-  stroke: var(--primary) !important;
-  stroke-width: 3;
 }
 
 /* Element Plus 深色模式组件样式增强 */
@@ -301,37 +346,6 @@ body {
 }
 
 /* 确保对话框和其他弹出层在底栏上方 */
-/* 底栏使用 z-index: 100，所以所有弹出层都应该远高于这个值 */
-.el-overlay {
-  z-index: 2000 !important;
-}
-
-/* MessageBox 需要更高的 z-index */
-.el-overlay.is-message-box {
-  z-index: 3000 !important;
-}
-
-.el-message-box__wrapper {
-  z-index: 3001 !important;
-}
-
-.el-message-box {
-  z-index: 3001 !important;
-}
-
-.el-dialog,
-.el-notification,
-.el-message,
-.el-drawer {
-  z-index: 2001 !important;
-}
-
-.el-select-dropdown,
-.el-autocomplete-suggestion,
-.el-picker-panel,
-.el-popper {
-  z-index: 2002 !important;
-}
 
 /* 删除确认框样式 */
 .delete-confirm-box {
@@ -342,39 +356,30 @@ body {
   backdrop-filter: blur(20px);
 }
 
-/* 确保 MessageBox 的父容器也有正确的 z-index */
-.el-message-box__wrapper.delete-confirm-box {
-  z-index: 3001 !important;
-}
-
-/* MessageBox 居中显示修复 */
-.el-message-box__wrapper {
+/* MessageBox 居中显示：overlay 用 flex 居中，wrapper 静态化，盒子自身去掉偏移 */
+.el-overlay.is-message-box {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
+  padding: 0 !important;
+}
+
+.el-overlay.is-message-box > div.el-message-box__wrapper {
+  position: static !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   width: 100% !important;
   height: 100% !important;
+  margin: 0 auto !important;
   padding: 1rem !important;
-  margin: 0 !important;
-}
-
-/* 强制覆盖 Element Plus 的默认样式 */
-.el-overlay .el-message-box__wrapper {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
 }
 
 .el-message-box {
   position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  right: auto !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
   bottom: auto !important;
   transform: none !important;
   margin: 0 auto !important;
@@ -382,19 +387,12 @@ body {
   width: 90% !important;
   min-width: 280px !important;
   border-radius: 12px !important;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: var(--shadow-lg) !important;
   text-align: left !important;
 }
 
-/* 更高优先级的选择器 */
-.el-overlay.is-message-box .el-message-box {
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  right: auto !important;
-  bottom: auto !important;
-  transform: none !important;
-  margin: 0 auto !important;
+.el-message-box__container {
+  text-align: left !important;
 }
 
 /* MessageBox 头部优化 */
@@ -484,7 +482,7 @@ body {
 .dark .el-message-box {
   background-color: var(--el-bg-color-overlay) !important;
   border: 1px solid var(--el-border-color) !important;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: var(--shadow-lg) !important;
 }
 
 .dark .el-message-box__header {
@@ -499,39 +497,6 @@ body {
   color: var(--el-text-color-primary) !important;
 }
 
-/* 额外的强制居中样式 - 使用最高优先级 */
-div.el-overlay.is-message-box {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 0 !important;
-}
-
-div.el-overlay.is-message-box > div.el-message-box__wrapper {
-  position: static !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 100% !important;
-  height: 100% !important;
-  margin: 0 auto !important;
-  padding: 1rem !important;
-}
-
-div.el-message-box__wrapper > div.el-message-box {
-  position: relative !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  transform: translate(0, 0) !important;
-  margin: 0 auto !important;
-}
-
-/* 确保内容区域正确对齐 */
-.el-message-box__container {
-  text-align: left !important;
-}
-
 /* El Collapse 样式 - 在 dialog 内使用时覆盖 */
 .template-dialog .el-collapse,
 .app-config-dialog .el-collapse {
@@ -544,7 +509,7 @@ div.el-message-box__wrapper > div.el-message-box {
 .app-config-dialog .el-collapse-item {
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   margin-bottom: 8px;
   overflow: hidden;
 }
@@ -618,7 +583,7 @@ div.el-message-box__wrapper > div.el-message-box {
 
 .dark .template-dialog .el-collapse-item__header.is-active,
 .dark .app-config-dialog .el-collapse-item__header.is-active {
-  background: rgba(14, 165, 233, 0.15);
+  background: var(--primary-color-light);
 }
 
 .dark .template-dialog .el-collapse-item__content,
@@ -703,5 +668,130 @@ div.el-message-box__wrapper > div.el-message-box {
   .app-config-dialog .form-item-wide,
   .template-dialog .form-item-wide {
     grid-column: 1 / -1;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 共享视觉基元
+ *
+ * 页面里出现频率最高的三种「表面」和两种「徽标」抽到这里，各页面不再各写一套
+ * 阴影/圆角/配色：
+ *   .surface-card   不透明卡片（列表项、次级面板）—— 滚动容器内禁止毛玻璃
+ *   .icon-chip      方形图标底块（列表项 / 设置项 / 状态项共用）
+ *   .empty-state    列表/网格的空态（图标 + 主文案 + 提示）
+ *   .badge          语义徽标（success / info / muted / danger）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+.surface-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.icon-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--primary);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.badge--success {
+  background: rgba(34, 197, 94, 0.12);
+  color: #16a34a;
+}
+
+.badge--info {
+  background: rgba(59, 130, 246, 0.12);
+  color: #2563eb;
+}
+
+.badge--muted {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+}
+
+.badge--danger {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+}
+
+.dark .badge--success {
+  color: #4ade80;
+}
+
+.dark .badge--info {
+  color: #60a5fa;
+}
+
+.dark .badge--danger {
+  color: #f87171;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 3rem 1rem;
+  text-align: center;
+  /* 空态占满整行（列表在宽屏下是网格） */
+  grid-column: 1 / -1;
+}
+
+.empty-icon {
+  color: var(--text-secondary);
+  opacity: 0.3;
+  margin-bottom: 0.5rem;
+}
+
+.empty-text {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.empty-hint {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 减弱动态效果：系统开了「减少动态效果」时，去掉位移/缩放类动画，
+ * 只保留淡入淡出与骨架屏（骨架屏是加载状态提示，不属于装饰性动效）。
+ * ═══════════════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .fade-in,
+  .nav-item:active,
+  .status-item.clickable:active,
+  .apps-list .app-card:active {
+    transform: none !important;
   }
 }

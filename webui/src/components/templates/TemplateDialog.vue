@@ -318,7 +318,7 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding: 0.625rem 0.75rem;
-  background: var(--card);
+  background: var(--card-bg);
   border-radius: 0.375rem;
   transition: all 0.2s ease;
 }

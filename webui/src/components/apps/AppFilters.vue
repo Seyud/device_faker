@@ -24,11 +24,18 @@
     </el-input>
   </div>
 
-  <div class="filter-tabs">
-    <button :class="['filter-tab', { active: filterType === 'all' }]" @click="setFilter('all')">
+  <div class="filter-tabs" role="tablist">
+    <button
+      role="tab"
+      :aria-selected="filterType === 'all'"
+      :class="['filter-tab', { active: filterType === 'all' }]"
+      @click="setFilter('all')"
+    >
       {{ t('apps.tabs.all') }} <span v-if="!loading">({{ totalCount }})</span>
     </button>
     <button
+      role="tab"
+      :aria-selected="filterType === 'configured'"
       :class="['filter-tab', { active: filterType === 'configured' }]"
       @click="setFilter('configured')"
     >
@@ -92,23 +99,23 @@ const toggleSystemApps = () => emit('update:showSystemApps', !props.showSystemAp
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   font-weight: 600;
   color: var(--text);
-  line-height: 1.2;
+  line-height: 1.3;
 }
 
 .system-toggle-btn {
   flex: 0 1 11rem;
   min-width: 0;
-  height: auto;
+  height: 2.5rem;
   margin-left: auto;
-  padding: 0.5rem 0.875rem;
-  border-radius: 0.75rem;
+  padding: 0 0.875rem;
+  border-radius: var(--radius-sm);
   border-color: var(--border);
   background: var(--card-bg);
   color: var(--text);
-  box-shadow: 0 2px 6px var(--shadow);
+  box-shadow: var(--shadow-sm);
   transition:
     transform 0.16s ease,
     opacity 0.16s ease,
@@ -140,24 +147,38 @@ const toggleSystemApps = () => emit('update:showSystemApps', !props.showSystemAp
   max-width: 400px;
 }
 
+.search-input :deep(.el-input__wrapper) {
+  height: 2.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--card-bg);
+  box-shadow: 0 0 0 1px var(--border) inset;
+}
+
 .filter-tabs {
   display: flex;
-  gap: 0.5rem;
-  padding-bottom: 0.5rem;
+  gap: 0.375rem;
+  padding: 0.25rem;
   /* 宽屏下两个 tab 各自 flex:1 会被拉到近 500px 宽，这里限宽保持分段控件的观感 */
   max-width: 32rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
 }
 
 .filter-tab {
   flex: 1;
   padding: 0.5rem 1rem;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: 0.875rem;
   font-weight: 500;
-  transition: all 0.2s ease;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease,
+    opacity 0.2s ease;
   white-space: nowrap;
   text-align: center;
   -webkit-tap-highlight-color: transparent;
@@ -166,13 +187,13 @@ const toggleSystemApps = () => emit('update:showSystemApps', !props.showSystemAp
 }
 
 .filter-tab:active {
-  transform: scale(0.95);
-  opacity: 0.8;
+  transform: scale(0.97);
+  opacity: 0.85;
 }
 
 .filter-tab.active {
-  background: var(--primary);
-  color: white;
-  border-color: var(--primary);
+  background: var(--card-bg);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
 }
 </style>

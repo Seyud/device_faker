@@ -11,8 +11,8 @@
 
       <div class="setting-item setting-item-split">
         <div class="setting-info">
-          <div class="setting-icon">
-            <Moon :size="24" />
+          <div class="setting-icon icon-chip">
+            <Moon :size="20" />
           </div>
           <div class="setting-text">
             <h3 class="setting-name">{{ t('settings.display.theme.label') }}</h3>
@@ -30,8 +30,8 @@
 
       <div class="setting-item setting-item-split">
         <div class="setting-info">
-          <div class="setting-icon">
-            <Globe :size="24" />
+          <div class="setting-icon icon-chip">
+            <Globe :size="20" />
           </div>
           <div class="setting-text">
             <h3 class="setting-name">{{ t('settings.display.language.label') }}</h3>
@@ -53,8 +53,8 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-icon">
-            <FileUp :size="24" />
+          <div class="setting-icon icon-chip">
+            <FileUp :size="20" />
           </div>
           <div class="setting-text">
             <h3 class="setting-name">{{ t('settings.tools.convert.label') }}</h3>
@@ -72,8 +72,8 @@
 
       <div class="setting-item setting-item-horizontal">
         <div class="setting-info">
-          <div class="setting-icon">
-            <Bug :size="24" />
+          <div class="setting-icon icon-chip">
+            <Bug :size="20" />
           </div>
           <div class="setting-text">
             <h3 class="setting-name">{{ t('settings.module.debug.label') }}</h3>
@@ -283,16 +283,16 @@ onActivated(() => {
 }
 
 .settings-section {
-  padding: 1.5rem;
-  border-radius: 1rem;
-  box-shadow: 0 2px 8px var(--shadow);
+  padding: 1.25rem 1.5rem 0.5rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
 }
 
 .section-title {
   font-size: 1.125rem;
   font-weight: 600;
   color: var(--text);
-  margin-bottom: 1rem;
+  margin-bottom: 0.25rem;
 }
 
 .setting-item {
@@ -310,24 +310,13 @@ onActivated(() => {
 .setting-info {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.875rem;
   flex: 1;
-}
-
-.setting-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  background: var(--background);
-  border-radius: 0.5rem;
-  color: var(--primary);
-  flex-shrink: 0;
 }
 
 .setting-text {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -392,7 +381,7 @@ onActivated(() => {
 
 /* Code font for preview */
 .code-font {
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .form-tip {
