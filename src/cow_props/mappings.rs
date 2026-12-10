@@ -4,6 +4,8 @@
 
 //! `/proc/self/maps` 属性区映射收集与路径判定。
 
+use crate::procmaps::{self, PROP_AREA_PREFIX};
+
 // ── 映射收集 ───────────────────────────────────────────────────────────────
 
 pub(super) struct PropAreaMapping {
@@ -14,45 +16,18 @@ pub(super) struct PropAreaMapping {
 }
 
 pub(super) fn collect_prop_area_mappings() -> Vec<PropAreaMapping> {
-    let Ok(maps) = std::fs::read_to_string("/proc/self/maps") else {
+    let Ok(text) = std::fs::read_to_string(procmaps::SELF_MAPS) else {
         return vec![];
     };
-
-    let mut result = vec![];
-    for line in maps.lines() {
-        let mut ws = line.split_whitespace();
-        let Some(range) = ws.next() else { continue };
-        let Some(_perms) = ws.next() else { continue };
-        let Some(off_str) = ws.next() else { continue };
-        let Some(_dev) = ws.next() else { continue };
-        let Some(_inode) = ws.next() else { continue };
-        let Some(path) = ws.next() else { continue };
-
-        if !path.starts_with("/dev/__properties__/") {
-            continue;
-        }
-
-        let Some((start_s, end_s)) = range.split_once('-') else {
-            continue;
-        };
-        let Ok(start) = usize::from_str_radix(start_s, 16) else {
-            continue;
-        };
-        let Ok(end) = usize::from_str_radix(end_s, 16) else {
-            continue;
-        };
-        let Ok(offset) = u64::from_str_radix(off_str, 16) else {
-            continue;
-        };
-
-        result.push(PropAreaMapping {
-            start,
-            end,
-            path: path.to_string(),
-            offset,
-        });
-    }
-    result
+    procmaps::regions(&text)
+        .filter(|r| r.path.starts_with(PROP_AREA_PREFIX))
+        .map(|r| PropAreaMapping {
+            start: r.start,
+            end: r.end,
+            path: r.path.to_string(),
+            offset: r.offset,
+        })
+        .collect()
 }
 
 /// 判断路径是否为 build 相关的 prop_area。

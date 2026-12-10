@@ -22,13 +22,11 @@ use crate::config::{DPI_MAX, DPI_MIN};
 
 /// Apply 请求处理器：只采样备份 + 登记未激活会话（D1），
 /// 不急切应用任何全局态；激活由 FG 事件驱动。
-pub(super) fn apply_resetprop_session(
-    mut request: ResetpropSessionRequest,
-) -> anyhow::Result<HashMap<String, String>> {
+pub(super) fn apply_resetprop_session(mut request: ResetpropSessionRequest) -> anyhow::Result<()> {
     sync_log_level(request.debug);
 
     if request.props.is_empty() && request.delete_props.is_empty() && request.density.is_none() {
-        return Ok(HashMap::new());
+        return Ok(());
     }
 
     if let Some(density) = request.density
@@ -102,9 +100,9 @@ pub(super) fn apply_resetprop_session(
 
     let mut guard = SESSION.lock().unwrap();
 
-    // 同包去重：同包 + 旧进程存活 + dpi 未变 → 幂等返回现有备份。
-    // 存活判定带 cmdline 校验：旧实现只看 `kill(pid, 0)`，pid 被系统回收后会把
-    // 已经死掉的会话判成「还活着」，于是新进程的 Apply 被当重复请求跳过。
+    // 同包去重：同包 + 旧进程存活 + dpi 未变 → 幂等，沿用已登记的会话。
+    // 存活判定带 starttime 校验（`session_process_alive`）：只看 `kill(pid, 0)` 的话，
+    // pid 被系统回收后会把已经死掉的会话判成「还活着」，新进程的 Apply 被当重复请求跳过。
     if let Some(sess) = guard.as_ref()
         && sess.package == request.package_name
         && session_process_alive(sess.app_pid, sess.app_start_time)
@@ -114,7 +112,7 @@ pub(super) fn apply_resetprop_session(
             "Skipping duplicate Apply for '{}' (pid {}), session already registered",
             request.package_name, request.pid
         );
-        return Ok(sess.originals.prop_backups.clone());
+        return Ok(());
     }
 
     // 接管：已有会话先收敛（激活中的恢复，未激活的直接丢弃），保证采样干净。
@@ -152,8 +150,6 @@ pub(super) fn apply_resetprop_session(
         None
     };
 
-    let backups_for_response = prop_backups.clone();
-
     info!(
         "Apply registered session for '{}' (pid {}, density={:?}, orig_density={:?}, {} props, {} deletes, {} absent on this ROM)",
         request.package_name,
@@ -189,5 +185,5 @@ pub(super) fn apply_resetprop_session(
         handle_fg_event(&top);
     }
 
-    Ok(backups_for_response)
+    Ok(())
 }

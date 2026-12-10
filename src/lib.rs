@@ -12,16 +12,13 @@ mod fake;
 mod fg_observer;
 #[cfg(target_os = "android")]
 mod file_logger;
+mod procmaps;
 mod prop_backend;
 mod spec;
+mod sys;
 
-use std::{
-    collections::{HashMap, HashSet},
-    fs,
-    path::Path,
-};
+use std::collections::{HashMap, HashSet};
 
-use anyhow::Context;
 use companion::{handle_companion_request, spoof_system_props_via_companion};
 use config::Config;
 use fake::fake_build_fields;
@@ -54,36 +51,15 @@ pub(crate) fn build_ident() -> String {
 }
 
 /// epoch 秒 → 设备本地时间字符串（`YYYY-MM-DD HH:MM:SS ±HH:MM`），失败返回 `None`。
+///
+/// 只在 android/linux 目标上可用（`localtime_r` 是 bionic/libc 符号，见 [`sys`]）；
+/// 其它目标（本地 `cargo check` 主机侧）不做本地时间格式化。
 #[cfg(any(target_os = "android", target_os = "linux"))]
 fn format_epoch_local(epoch: &str) -> Option<String> {
-    let secs = epoch.trim().parse::<libc::time_t>().ok()?;
-
-    // SAFETY: `tm` 全零对 libc 是合法输入，`localtime_r` 会覆盖它；返回值非空即写入成功。
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    let result = unsafe { libc::localtime_r(&secs, &mut tm) };
-    if result.is_null() {
-        return None;
-    }
-
-    let offset = tm.tm_gmtoff;
-    let sign = if offset < 0 { '-' } else { '+' };
-    let offset_secs = offset.abs();
-
-    Some(format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02} {}{:02}:{:02}",
-        tm.tm_year + 1900,
-        tm.tm_mon + 1,
-        tm.tm_mday,
-        tm.tm_hour,
-        tm.tm_min,
-        tm.tm_sec,
-        sign,
-        offset_secs / 3600,
-        (offset_secs % 3600) / 60,
-    ))
+    let secs = epoch.trim().parse::<i64>().ok()?;
+    sys::local_time(secs).map(|tm| sys::format_local_offset(&tm))
 }
 
-/// 非 android/linux 目标（本地 `cargo check` 主机侧）不做本地时间格式化。
 #[cfg(not(any(target_os = "android", target_os = "linux")))]
 fn format_epoch_local(_epoch: &str) -> Option<String> {
     None
@@ -239,8 +215,9 @@ impl MyModule {
             cow_props::unmap_prop_areas(&merged.hide_maps);
         }
 
-        // ② COW 属性伪造（per-process，覆盖 native 读取，零模块驻留）
-        //    companion_resetprop = true 时跳过 COW，全部交给 companion resetprop（全局生效）
+        // ② 属性伪装：进程内 COW（per-process，覆盖 native 读取，零模块驻留）。
+        //    companion_resetprop = true 时并不跳过 COW，而是 hybrid——COW 之后再让
+        //    companion 做全局 resetprop（getprop 与进程内读取一致），见分支内说明。
         let (prop_map, explicit_props) = Config::build_merged_property_map_with_explicit(&merged);
         if config.debug {
             info!(
@@ -408,19 +385,6 @@ fn load_config_for(
         return Ok(None);
     };
     Ok(Some(Config::from_toml(&text)?))
-}
-
-/// 只在 companion 侧使用：读取 `/data/adb/device_faker/config/config.toml` 用于渲染 spec。
-/// 模块进程（zygote 域）读不到该路径，不会走到这里。
-pub(crate) fn load_config() -> anyhow::Result<Option<Config>> {
-    if !Path::new(CONFIG_PATH).exists() {
-        return Ok(None);
-    }
-
-    let config_content = fs::read_to_string(CONFIG_PATH)
-        .with_context(|| format!("Failed to read config at {CONFIG_PATH}"))?;
-    let config = Config::from_toml(&config_content)?;
-    Ok(Some(config))
 }
 
 fn configure_log_level(debug_enabled: bool) {

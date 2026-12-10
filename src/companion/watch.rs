@@ -5,12 +5,20 @@
 //! 会话死亡监视：pidfd + epoll 事件驱动，老内核退 1 Hz 轮询。
 
 use std::{
-    os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
+    mem::MaybeUninit,
+    os::fd::{AsRawFd, BorrowedFd, OwnedFd},
     sync::atomic::{AtomicI32, AtomicU64, Ordering},
     time::Duration,
 };
 
 use log::{debug, info, warn};
+use rustix::event::{
+    EventfdFlags,
+    epoll::{self, EventData},
+    eventfd,
+};
+
+use crate::sys::pidfd_open;
 
 use super::{
     procs::{process_start_time, session_process_alive},
@@ -32,10 +40,6 @@ pub(super) const EXIT_TOKEN: u64 = 1;
 
 /// `epoll` 事件 token：eventfd 可读 = 本轮监视作废。
 pub(super) const WAKE_TOKEN: u64 = 2;
-
-/// `pidfd_open` 的 syscall 号（asm-generic 编号，arm64 与 x86_64 同为 434）。
-/// 用常量而不是 `libc::SYS_pidfd_open`：libc crate 对 android target 没导出它。
-pub(super) const SYS_PIDFD_OPEN: libc::c_long = 434;
 
 /// 会话死亡监视：会话激活期间盯住进程，一旦消失立刻恢复全局属性。
 ///
@@ -85,11 +89,11 @@ pub(super) fn wait_pidfd(pidfd: OwnedFd, generation: u64, pid: u32, package: Str
         }
     };
     let registered = epoll_add(
-        epfd.as_raw_fd(),
-        fds.pidfd.as_ref().expect("pidfd present").as_raw_fd(),
+        &epfd,
+        fds.pidfd.as_ref().expect("pidfd present"),
         EXIT_TOKEN,
     )
-    .and_then(|()| epoll_add(epfd.as_raw_fd(), wakefd.as_raw_fd(), WAKE_TOKEN));
+    .and_then(|()| epoll_add(&epfd, &wakefd, WAKE_TOKEN));
     if let Err(e) = registered {
         info!("session watch: epoll registration failed ({e}); falling back to 1s poll");
         wait_poll(generation, pid, process_start_time(pid), package);
@@ -105,7 +109,7 @@ pub(super) fn wait_pidfd(pidfd: OwnedFd, generation: u64, pid: u32, package: Str
     debug!("session watch: pidfd + epoll armed for pid {pid}");
 
     loop {
-        match epoll_wait_one(fds.epfd.as_ref().expect("epfd present").as_raw_fd()) {
+        match epoll_wait_one(fds.epfd.as_ref().expect("epfd present")) {
             Ok(tokens) => {
                 if tokens.contains(&WAKE_TOKEN) || generation_stale(generation) {
                     return; // fds 随 `WatchFds` 析构关闭，同时注销 SESSION_WAKE_FD
@@ -157,12 +161,12 @@ pub(super) fn invalidate() {
 pub(super) fn poke_session_watch() {
     let fd = SESSION_WAKE_FD.load(Ordering::Acquire);
     if fd >= 0 {
-        let one: u64 = 1;
-        // SAFETY: fd 由监视线程创建、在它退出前关闭；这里只做一次 8 字节写入。
-        // 写入失败（EBADF / EAGAIN）不影响正确性——线程下一轮代次校验也会退出。
-        unsafe {
-            libc::write(fd, (&one as *const u64).cast(), std::mem::size_of::<u64>());
-        }
+        // 写入失败（EBADF：读端已退出 / EAGAIN：计数器已满）不影响正确性——
+        // 线程下一轮代次校验也会退出。
+        // SAFETY: `fd` 是 `SESSION_WAKE_FD` 里登记的 eventfd，由监视线程创建、在它
+        // 退出前关闭；`WatchFds::drop` 先注销登记再关闭 fd，所以这里借到的期间它仍有效。
+        let wake = unsafe { BorrowedFd::borrow_raw(fd) };
+        let _ = rustix::io::write(wake, &1u64.to_ne_bytes());
     }
 }
 
@@ -184,52 +188,31 @@ impl Drop for WatchFds {
     }
 }
 
-/// `pidfd_open(2)`。上游内核 5.3 才有它，未 backport 的老内核返回 `ENOSYS`，此时退回轮询。
-///
-/// `pidfd_open`（ `syscall(434, pid, 0) -> 3`，pidfd 可读唤醒实测
-/// 301ms 精确命中子进程退出），所以这里只按 syscall 的真实返回值探测。
-pub(super) fn pidfd_open(pid: u32) -> std::io::Result<OwnedFd> {
-    // SAFETY: 只有整型参数，无指针。
-    let fd = unsafe { libc::syscall(SYS_PIDFD_OPEN, pid as libc::c_int, 0 as libc::c_uint) };
-    if fd < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: fd 由上面的 syscall 返回，所有权归我们。
-    Ok(unsafe { OwnedFd::from_raw_fd(fd as libc::c_int) })
-}
-
 pub(super) fn epoll_new() -> std::io::Result<OwnedFd> {
-    // SAFETY: 无指针参数；失败返回 -1，原因在 errno。
-    let fd = unsafe { libc::epoll_create1(libc::EPOLL_CLOEXEC) };
-    if fd < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: fd 归我们所有。
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    epoll::create(epoll::CreateFlags::CLOEXEC).map_err(std::io::Error::from)
 }
 
-pub(super) fn epoll_add(epfd: RawFd, fd: RawFd, token: u64) -> std::io::Result<()> {
-    let mut event = libc::epoll_event {
-        events: libc::EPOLLIN as u32,
-        u64: token,
-    };
-    // SAFETY: `event` 是调用期间有效的栈上对象。
-    let rc = unsafe { libc::epoll_ctl(epfd, libc::EPOLL_CTL_ADD, fd, &mut event) };
-    if rc < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
+/// 把 `fd` 加进 epoll，可读事件带上 `token`。
+pub(super) fn epoll_add(
+    epfd: &OwnedFd,
+    fd: impl std::os::fd::AsFd,
+    token: u64,
+) -> std::io::Result<()> {
+    epoll::add(epfd, fd, EventData::new_u64(token), epoll::EventFlags::IN)
+        .map_err(std::io::Error::from)
 }
 
 /// 阻塞等一次 epoll 事件（无超时：只由 `pidfd` 可读或 `eventfd` 唤醒结束）。
-pub(super) fn epoll_wait_one(epfd: RawFd) -> std::io::Result<Vec<u64>> {
-    let mut events = [libc::epoll_event { events: 0, u64: 0 }; 2];
-    // SAFETY: `events` 是容量 2 的栈上数组，长度如实传给内核。
-    let n = unsafe { libc::epoll_wait(epfd, events.as_mut_ptr(), events.len() as libc::c_int, -1) };
-    if n < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(events[..n as usize].iter().map(|e| e.u64).collect())
+/// 返回本次就绪事件的全部 token。
+pub(super) fn epoll_wait_one(epfd: &OwnedFd) -> std::io::Result<Vec<u64>> {
+    // 容量 2：`pidfd` 与 `eventfd` 各占一个，两者同时就绪时一次取完。
+    // `epoll::wait` 返回 `(已就绪的条目, 未用的余量)`；它只初始化实际就绪的条目，
+    // 所以缓冲不需要预填。
+    let mut events = [MaybeUninit::<epoll::Event>::uninit(); 2];
+    // `epoll::wait` 不自动重试 EINTR（它只是 `syscall!` 的一层解码）；转换用的是
+    // `from_raw_os_error`，保留 errno，所以调用方的 `ErrorKind::Interrupted` 判定照常成立。
+    let (ready, _unused) = epoll::wait(epfd, &mut events, None).map_err(std::io::Error::from)?;
+    Ok(ready.iter().map(|e| e.data.u64()).collect())
 }
 
 /// `Interrupted`（EINTR）可以原地重试，其它错误交给前台事件兜底。
@@ -246,20 +229,25 @@ impl RetryableError for std::io::Error {
 /// `eventfd(2)` 包装（EFD_NONBLOCK：写不进也不阻塞）。
 pub(super) struct EventFd(OwnedFd);
 
-impl EventFd {
-    fn new() -> std::io::Result<Self> {
-        // SAFETY: 无指针参数。
-        let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        // SAFETY: fd 归我们所有。
-        Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }))
+impl std::os::fd::AsFd for EventFd {
+    fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        self.0.as_fd()
     }
+}
 
-    fn as_raw_fd(&self) -> RawFd {
+/// `SESSION_WAKE_FD` 登记的是裸 fd 号（跨线程发布，放不进 `OwnedFd`）。
+impl std::os::fd::AsRawFd for EventFd {
+    fn as_raw_fd(&self) -> std::os::fd::RawFd {
         self.0.as_raw_fd()
     }
 }
 
-// ── 协议与机械层（保持不变）──────────────────────────────────────────────────
+impl EventFd {
+    fn new() -> std::io::Result<Self> {
+        // `EFD_NONBLOCK`：写不进（计数器已满）也不阻塞唤醒方。
+        Ok(Self(eventfd(
+            0,
+            EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK,
+        )?))
+    }
+}

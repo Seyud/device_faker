@@ -9,87 +9,164 @@ use std::collections::{HashMap, HashSet};
 use super::{
     fields::{NumberSetting, fill_profile_default, has_profile_value, valid_dpi},
     fingerprint::FingerprintParts,
-    schema::Config,
+    schema::{AppConfig, Config, DeviceTemplate},
 };
+
+/// 机型字段的来源：`[[apps]]` 直配（[`AppConfig`]）或 `[templates.*]` 模板（[`DeviceTemplate`]）。
+///
+/// 两者在 [`super::schema`] 里是各自独立的结构体——机型字段各声明一遍，**没有用
+/// `serde(flatten)` 合并声明**：`flatten` 会让 serde 改走基于 `String` 分配的通用反序列化
+/// 路径（没法用编译期生成的已知字段名匹配），而这份 TOML 每次 app 启动都要解析一遍；
+/// 同时还会丢失精确到行列号的解析报错。本 trait 只把「按来源取字段」收敛成一处，
+/// 合并逻辑只写一遍；字段全部按引用取出、随即克隆进 [`MergedAppConfig`]，没有中间副本。
+///
+/// 新增机型字段时要同步三处：两个结构体的字段、下面的 [`Profile`] 与两个
+/// `profile()` 实现、以及 [`Config::merge_profile`]。任何一处漏写都编译不过。
+trait ProfileSource {
+    /// 逐字段的引用，字段名与 [`MergedAppConfig`] 一一对应。
+    fn profile(&self) -> Profile<'_>;
+}
+
+/// 见 [`ProfileSource::profile`]：来源结构体里机型字段的借用视图。
+struct Profile<'a> {
+    manufacturer: &'a Option<String>,
+    brand: &'a Option<String>,
+    marketname: &'a Option<String>,
+    model: &'a Option<String>,
+    name: &'a Option<String>,
+    device: &'a Option<String>,
+    product: &'a Option<String>,
+    hardware: &'a Option<String>,
+    board: &'a Option<String>,
+    soc_model: &'a Option<String>,
+    fingerprint: &'a Option<String>,
+    build_id: &'a Option<String>,
+    display_id: &'a Option<String>,
+    incremental: &'a Option<String>,
+    security_patch: &'a Option<String>,
+    characteristics: &'a Option<String>,
+    android_version: &'a Option<String>,
+    sdk_int: Option<NumberSetting>,
+    dpi: Option<u32>,
+    custom_props: &'a Option<HashMap<String, String>>,
+    force_denylist_unmount: Option<bool>,
+    hide_maps: Option<&'a Vec<String>>,
+    companion_resetprop: Option<bool>,
+}
+
+macro_rules! impl_profile_source {
+    ($ty:ident, [$($extra:ident),*]) => {
+        impl ProfileSource for $ty {
+            fn profile(&self) -> Profile<'_> {
+                // 解构 `&Self`：机型字段按引用绑定；来源特有的字段（如模板的
+                // `packages`）在这里显式丢弃——结构体将来新增字段而这里没列出，
+                // 解构即编译错误，不会悄悄漏掉。
+                let Self {
+                    $($extra: _,)*
+                    manufacturer,
+                    brand,
+                    marketname,
+                    model,
+                    name,
+                    device,
+                    product,
+                    hardware,
+                    board,
+                    soc_model,
+                    fingerprint,
+                    build_id,
+                    display_id,
+                    incremental,
+                    security_patch,
+                    characteristics,
+                    android_version,
+                    sdk_int,
+                    dpi,
+                    custom_props,
+                    force_denylist_unmount,
+                    hide_maps,
+                    companion_resetprop,
+                } = self;
+                Profile {
+                    manufacturer,
+                    brand,
+                    marketname,
+                    model,
+                    name,
+                    device,
+                    product,
+                    hardware,
+                    board,
+                    soc_model,
+                    fingerprint,
+                    build_id,
+                    display_id,
+                    incremental,
+                    security_patch,
+                    characteristics,
+                    android_version,
+                    sdk_int: *sdk_int,
+                    dpi: *dpi,
+                    custom_props,
+                    force_denylist_unmount: *force_denylist_unmount,
+                    hide_maps: hide_maps.as_ref(),
+                    companion_resetprop: *companion_resetprop,
+                }
+            }
+        }
+    };
+}
+
+// AppConfig 没有来源特有字段；DeviceTemplate 多一个 `packages`。
+impl_profile_source!(AppConfig, [package]);
+impl_profile_source!(DeviceTemplate, [packages]);
 
 impl Config {
     /// 获取应用的最终配置（优先查找直接配置，其次查找模板的 packages 列表）
     pub fn get_merged_config(&self, package_name: &str) -> Option<MergedAppConfig> {
-        // 优先查找直接配置的应用
+        // 先选来源再构造：直配优先、模板次之，合并逻辑只写一遍。
         if let Some(app) = self.get_app_config(package_name) {
-            let mut merged = MergedAppConfig {
-                manufacturer: app.manufacturer.clone(),
-                brand: app.brand.clone(),
-                marketname: app.marketname.clone(),
-                model: app.model.clone(),
-                name: app.name.clone(),
-                device: app.device.clone(),
-                product: app.product.clone(),
-                hardware: app.hardware.clone(),
-                board: app.board.clone(),
-                soc_model: app.soc_model.clone(),
-                fingerprint: app.fingerprint.clone(),
-                build_id: app.build_id.clone(),
-                display_id: app.display_id.clone(),
-                incremental: app.incremental.clone(),
-                security_patch: app.security_patch.clone(),
-                characteristics: app.characteristics.clone(),
-                android_version: app.android_version.clone(),
-                sdk_int: app.sdk_int,
-                dpi: valid_dpi(app.dpi),
-                custom_props: app.custom_props.clone(),
-                force_denylist_unmount: app
-                    .force_denylist_unmount
-                    .unwrap_or(self.default_force_denylist_unmount),
-                hide_maps: app
-                    .hide_maps
-                    .clone()
-                    .unwrap_or_else(|| self.default_hide_maps.clone()),
-                companion_resetprop: app.companion_resetprop.unwrap_or(false),
-                derived_props: HashSet::new(),
-            };
-            merged.complete_device_profile();
-            return Some(merged);
+            return Some(self.merge_profile(app.profile()));
         }
+        let template = self.find_template_for_package(package_name)?;
+        Some(self.merge_profile(template.profile()))
+    }
 
-        // 如果没有直接配置，查找模板的 packages 列表
-        if let Some(template) = self.find_template_for_package(package_name) {
-            let mut merged = MergedAppConfig {
-                manufacturer: template.manufacturer.clone(),
-                brand: template.brand.clone(),
-                marketname: template.marketname.clone(),
-                model: template.model.clone(),
-                name: template.name.clone(),
-                device: template.device.clone(),
-                product: template.product.clone(),
-                hardware: template.hardware.clone(),
-                board: template.board.clone(),
-                soc_model: template.soc_model.clone(),
-                fingerprint: template.fingerprint.clone(),
-                build_id: template.build_id.clone(),
-                display_id: template.display_id.clone(),
-                incremental: template.incremental.clone(),
-                security_patch: template.security_patch.clone(),
-                characteristics: template.characteristics.clone(),
-                android_version: template.android_version.clone(),
-                sdk_int: template.sdk_int,
-                dpi: valid_dpi(template.dpi),
-                custom_props: template.custom_props.clone(),
-                force_denylist_unmount: template
-                    .force_denylist_unmount
-                    .unwrap_or(self.default_force_denylist_unmount),
-                hide_maps: template
-                    .hide_maps
-                    .clone()
-                    .unwrap_or_else(|| self.default_hide_maps.clone()),
-                companion_resetprop: template.companion_resetprop.unwrap_or(false),
-                derived_props: HashSet::new(),
-            };
-            merged.complete_device_profile();
-            return Some(merged);
-        }
-
-        None
+    /// 把来源的机型字段克隆进 [`MergedAppConfig`]，套上全局默认值，再补全指纹字段。
+    fn merge_profile(&self, p: Profile<'_>) -> MergedAppConfig {
+        let mut merged = MergedAppConfig {
+            manufacturer: p.manufacturer.clone(),
+            brand: p.brand.clone(),
+            marketname: p.marketname.clone(),
+            model: p.model.clone(),
+            name: p.name.clone(),
+            device: p.device.clone(),
+            product: p.product.clone(),
+            hardware: p.hardware.clone(),
+            board: p.board.clone(),
+            soc_model: p.soc_model.clone(),
+            fingerprint: p.fingerprint.clone(),
+            build_id: p.build_id.clone(),
+            display_id: p.display_id.clone(),
+            incremental: p.incremental.clone(),
+            security_patch: p.security_patch.clone(),
+            characteristics: p.characteristics.clone(),
+            android_version: p.android_version.clone(),
+            sdk_int: p.sdk_int,
+            dpi: valid_dpi(p.dpi),
+            custom_props: p.custom_props.clone(),
+            force_denylist_unmount: p
+                .force_denylist_unmount
+                .unwrap_or(self.default_force_denylist_unmount),
+            hide_maps: p
+                .hide_maps
+                .cloned()
+                .unwrap_or_else(|| self.default_hide_maps.clone()),
+            companion_resetprop: p.companion_resetprop.unwrap_or(false),
+            derived_props: HashSet::new(),
+        };
+        merged.complete_device_profile();
+        merged
     }
 }
 

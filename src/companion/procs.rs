@@ -2,9 +2,13 @@
 // Copyright (c) 2025-2026 Seyud
 // Device Faker: https://github.com/Seyud/device_faker
 
-//! 进程工具：存活判定（`kill` + `starttime`）与僵尸子进程收割。
+//! 进程工具：存活判定（`kill(pid, 0)` + `starttime`）与僵尸子进程收割。
 
 use std::fs;
+
+use rustix::process::{WaitOptions, waitpid};
+
+use crate::sys::process_exists;
 
 /// 会话进程是否仍存活。
 ///
@@ -17,7 +21,7 @@ use std::fs;
 /// 判死，于是 companion 模式刚 Apply 就被 reap、属性再也激活不了。`starttime`
 /// 对同一进程恒定、对复用 pid 必然不同，且不会被运行期改写。
 pub(super) fn session_process_alive(pid: u32, start_time: Option<u64>) -> bool {
-    if pid == 0 || unsafe { libc::kill(pid as i32, 0) } != 0 {
+    if !process_exists(pid) {
         return false;
     }
     match start_time {
@@ -40,10 +44,7 @@ pub(super) fn process_start_time(pid: u32) -> Option<u64> {
 
 /// 收割已退出的 fork 子进程（CPU spoof 挂载子进程等），避免僵尸积累。
 pub(super) fn reap_zombie_children() {
-    loop {
-        match unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) } {
-            0 | -1 => break,
-            _ => {} // 收割到一个僵尸，继续尝试
-        }
-    }
+    // `None` = 任意子进程（`-1`）；`Ok(None)` = 没有已退出的子进程，
+    // `Err`（典型是 ECHILD：根本没有子进程）同样结束。两者都等价于旧实现的 `0 | -1`。
+    while let Ok(Some(_)) = waitpid(None, WaitOptions::NOHANG) {}
 }

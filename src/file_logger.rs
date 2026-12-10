@@ -108,21 +108,18 @@ fn format_local_time() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
-    let secs = now.as_secs() as libc::time_t;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-
-    unsafe {
-        libc::localtime_r(&secs, &mut tm);
-    }
+    // `localtime_r` 失败时沿用全零的 `Tm`：时间戳显示成 1900-01-01，与旧行为一致
+    // （旧代码不检查返回值，直接读清零后的 `tm`）。
+    let tm = crate::sys::local_time(now.as_secs() as i64).unwrap_or_default();
 
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
-        tm.tm_year + 1900,
-        tm.tm_mon + 1,
-        tm.tm_mday,
-        tm.tm_hour,
-        tm.tm_min,
-        tm.tm_sec,
+        tm.year + 1900,
+        tm.mon + 1,
+        tm.mday,
+        tm.hour,
+        tm.min,
+        tm.sec,
         now.subsec_millis()
     )
 }

@@ -64,11 +64,6 @@ pub struct SpecRequest {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
-pub(crate) struct RestoreRequest {
-    pub(crate) props: HashMap<String, String>,
-}
-
-#[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "cmd", content = "payload")]
 pub enum CompanionRequest {
     /// 空请求：仅用于尽早拉起 companion（触发 spec 预渲染）。
@@ -76,7 +71,6 @@ pub enum CompanionRequest {
     /// 取某个包的预渲染 TOML（按顺序尝试多个键：pkg@uid → pkg）。
     GetSpec(SpecRequest),
     Apply(ResetpropSessionRequest),
-    Restore(RestoreRequest),
     WriteLog(WriteLogRequest),
 }
 
@@ -84,7 +78,6 @@ pub enum CompanionRequest {
 pub struct CompanionResponse {
     pub status: i32,
     pub message: Option<String>,
-    pub backups: Option<HashMap<String, String>>,
     /// `GetSpec` 的响应：命中包的 TOML 文本。
     #[serde(default)]
     pub spec: Option<String>,
@@ -95,7 +88,6 @@ impl CompanionResponse {
         Self {
             status: 0,
             message: None,
-            backups: None,
             spec: None,
         }
     }
@@ -104,16 +96,6 @@ impl CompanionResponse {
         Self {
             status: -1,
             message: Some(msg.into()),
-            backups: None,
-            spec: None,
-        }
-    }
-
-    pub fn ok_with_backups(backups: HashMap<String, String>) -> Self {
-        Self {
-            status: 0,
-            message: None,
-            backups: Some(backups),
             spec: None,
         }
     }

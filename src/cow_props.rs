@@ -44,7 +44,7 @@ use crate::prop_backend::PropBackend;
 use self::{
     area::seal_area_clones,
     insert::{context_area_path, cow_patch_new, sys_prop_available},
-    mappings::collect_prop_area_mappings,
+    mappings::{PropAreaMapping, collect_prop_area_mappings, is_build_area},
     patch::cow_patch_existing,
     serial::prepare_serial_area,
     symbols::sys_prop_find,
@@ -86,10 +86,6 @@ pub fn apply_cow_spoof(
     // （≥ PROP_VALUE_MAX 时内部 allocate 新 long buffer 并改写 prop_info 的
     // long offset），inline→long、long→更长都直接成功；只有全新属性走
     // emplace(long) 插入路径。
-    let filtered: Vec<(&str, &str)> = prop_map
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect();
 
     // 预热：逐 key 调用 find()，触发 bionic 对尚未映射 context area 的
     // 惰性映射（本进程域允许的 area 在此刻完成映射；被 SELinux 拒绝的
@@ -99,12 +95,17 @@ pub fn apply_cow_spoof(
     // sys_prop 先于预热初始化：context 路由与映射快照均依赖其内部
     // PropertyContext 状态，提前初始化保证后续地址一致。
     let _ = sys_prop_available();
-    for (key, _) in &filtered {
-        if let Ok(ckey) = std::ffi::CString::new(*key) {
+    for key in prop_map.keys() {
+        if let Ok(ckey) = std::ffi::CString::new(key.as_str()) {
             unsafe { find_fn(ckey.as_ptr()) };
         }
     }
     let mappings = collect_prop_area_mappings();
+    // cross-area patch（Phase 2）只扫 build 相关区：筛一次给所有属性共用。
+    let build_areas: Vec<&PropAreaMapping> = mappings
+        .iter()
+        .filter(|m| is_build_area(&m.path) && m.end - m.start >= 128)
+        .collect();
 
     // 把被 patch 的属性区迁移到进程私有副本，原始 /dev/__properties__/*
     // 映射保持 r--s（消除 maps 里 rw-p 的指纹）。
@@ -134,7 +135,7 @@ pub fn apply_cow_spoof(
     let mut cow_skipped = 0usize;
     let mut cow_patch_only_skipped = 0usize;
 
-    for (key, value) in &filtered {
+    for (key, value) in prop_map {
         // Context 路由目标 area 未映射进本进程（预热后仍未映射 = SELinux
         // 拒绝，如 build_bootimage_prop 仅 shell/update_engine 可读）⇒
         // 属性对本进程不可观察：真实值与伪装值对 app 内检测代码均为
@@ -152,6 +153,7 @@ pub fn apply_cow_spoof(
             key,
             value,
             &mappings,
+            &build_areas,
             serial_pa.as_deref_mut(),
             backend,
         ) {
@@ -165,14 +167,14 @@ pub fn apply_cow_spoof(
                 //
                 // 例外：用户在 custom_props 里显式写出的 key（`explicit`）是明确指令，
                 // 照写不误（例如在非 OPPO 机型上伪装 OPPO 别名）。
-                if crate::config::is_patch_only_key(key) && !explicit.contains(*key) {
+                if crate::config::is_patch_only_key(key) && !explicit.contains(key.as_str()) {
                     info!("COW skip '{key}': absent on this ROM (patch-only key)");
                     cow_patch_only_skipped += 1;
                 } else {
                     // 属性不存在 → 尝试在私有副本中插入新 trie 节点
                     match cow_patch_new(key, value, &mappings, backend) {
                         Ok(true) => {
-                            if explicit.contains(*key) {
+                            if explicit.contains(key.as_str()) {
                                 info!("COW insert '{key}' (explicit custom_prop)");
                             }
                             cow_inserted += 1;
@@ -197,7 +199,7 @@ pub fn apply_cow_spoof(
     if cow_patched > 0 || cow_inserted > 0 || cow_patch_only_skipped > 0 {
         info!(
             "COW spoof: {cow_patched} patched, {cow_inserted} inserted, {cow_skipped} skipped (unobservable), {cow_patch_only_skipped} skipped (absent on ROM), {} total",
-            filtered.len()
+            prop_map.len()
         );
     }
 

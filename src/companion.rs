@@ -43,7 +43,6 @@ use zygisk_api::api::{V4, ZygiskApi};
 use self::{
     apply::apply_resetprop_session,
     logfile::write_log_lines,
-    props::restore_properties,
     protocol::{ResetpropSessionRequest, read_companion_request, write_companion_response},
 };
 
@@ -133,23 +132,13 @@ pub fn handle_companion_request(stream: &mut UnixStream) {
     };
 
     match request {
+        // `Apply` 的响应只报告成败。恢复不是请求：会话的失活恢复由前台事件驱动
+        // （见 `session`），用的备份 companion 自己存在会话里，不需要回传给模块。
         CompanionRequest::Apply(request) => {
             let response = match apply_resetprop_session(request) {
-                Ok(backups) => CompanionResponse::ok_with_backups(backups),
+                Ok(()) => CompanionResponse::ok(),
                 Err(err) => {
                     error!("Companion failed to apply resetprop session: {err}");
-                    CompanionResponse::err(err.to_string())
-                }
-            };
-            if let Err(e) = write_companion_response(stream, &response) {
-                warn!("Failed to write companion response: {e}");
-            }
-        }
-        CompanionRequest::Restore(request) => {
-            let response = match restore_properties(request) {
-                Ok(_) => CompanionResponse::ok(),
-                Err(err) => {
-                    error!("Companion failed to restore properties: {err}");
                     CompanionResponse::err(err.to_string())
                 }
             };

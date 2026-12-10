@@ -12,14 +12,19 @@ use crate::prop_backend::PropBackend;
 use super::area::{
     open_area, original_area_start, readonly_area, writable_area_for, writable_area_for_mapping,
 };
-use super::mappings::{PropAreaMapping, is_build_area};
+use super::mappings::PropAreaMapping;
 use super::symbols::FnSystemPropertyFind;
 
+/// 已有属性的 COW patch。
+///
+/// `build_areas`：全部 build 相关区里 ≥128 字节的那些（调用方从 `mappings` 筛一次），
+/// Phase 2 逐个扫；免得每个属性都把整份映射列表重新过滤一遍。
 pub(super) fn cow_patch_existing(
     find_fn: FnSystemPropertyFind,
     key: &str,
     value: &str,
     mappings: &[PropAreaMapping],
+    build_areas: &[&PropAreaMapping],
     mut serial_pa: Option<&mut MmapPropArea>,
     backend: Option<&PropBackend>,
 ) -> anyhow::Result<bool> {
@@ -75,15 +80,9 @@ pub(super) fn cow_patch_existing(
     // 该属性的 build area。
     let mut cross_patched = 0usize;
 
-    for mapping in mappings {
-        if !is_build_area(&mapping.path) {
-            continue;
-        }
+    for mapping in build_areas {
         // 跳过 Phase 1 已 patch 的区
         if primary_orig == Some(mapping.start) {
-            continue;
-        }
-        if mapping.end - mapping.start < 128 {
             continue;
         }
         // 先在**真实映射**上只读确认这个区确实含该 key —— 只有需要 patch 才值得

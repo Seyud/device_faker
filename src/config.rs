@@ -17,7 +17,7 @@
 //!
 //! 拆分是纯搬家：函数体、常量与日志文本均未改，只补了模块文档与跨模块可见性
 //! （`pub(super)`），对外 API 仍是 [`Config`] / [`MergedAppConfig`] / [`NumberSetting`] /
-//! [`is_patch_only_key`] / [`DPI_MIN`] / [`DPI_MAX`]。
+//! [`is_patch_only_key`] / [`field_str`] / [`DPI_MIN`] / [`DPI_MAX`]。
 
 mod families;
 mod fields;
@@ -28,7 +28,9 @@ mod schema;
 
 pub use self::{
     families::is_patch_only_key,
-    fields::{DPI_MAX, DPI_MIN, NumberSetting},
+    fields::{DPI_MAX, DPI_MIN, NumberSetting, field_str},
     merged::MergedAppConfig,
     schema::Config,
 };
+// companion 侧渲染 spec 时要写出同一个删除标记（`sdk_int = "__DELETE__"`）。
+pub(crate) use self::fields::DELETE_MARKER;

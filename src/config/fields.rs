@@ -10,8 +10,18 @@ use serde::Deserialize;
 pub const DPI_MIN: u32 = 120;
 pub const DPI_MAX: u32 = 640;
 
+/// 字符串标记：删除该字段对应的整个属性族（仅 `companion_resetprop = true` 时真正执行）。
+pub(crate) const DELETE_MARKER: &str = "__DELETE__";
+/// 字符串标记：置为空字符串。
+pub(crate) const EMPTY_MARKER: &str = "__EMPTY__";
+
 pub(super) fn valid_dpi(value: Option<u32>) -> Option<u32> {
     value.filter(|dpi| (DPI_MIN..=DPI_MAX).contains(dpi))
+}
+
+/// 顶层字段是否标了 [`DELETE_MARKER`]。
+pub(super) fn is_delete(field: &Option<String>) -> bool {
+    field.as_deref() == Some(DELETE_MARKER)
 }
 
 /// 数值型伪装字段（目前只有 `sdk_int`）的设置值。
@@ -68,7 +78,7 @@ impl<'de> Deserialize<'de> for NumberSetting {
             }
 
             fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                if value == "__DELETE__" {
+                if value == DELETE_MARKER {
                     Ok(NumberSetting::Delete)
                 } else {
                     Err(E::invalid_value(serde::de::Unexpected::Str(value), &self))
@@ -90,17 +100,49 @@ pub(super) fn fill_profile_default(target: &mut Option<String>, value: impl Into
     }
 }
 
-/// 顶层字段的有效伪装值：未设置、空串或 `__DELETE__`（走删除列表）返回 None，
-/// `__EMPTY__` 归一化为空字符串。
-pub(super) fn field_value(field: &Option<String>) -> Option<String> {
+/// 顶层字段的有效伪装值（借用，不分配）：未设置、空串或 [`DELETE_MARKER`]（走删除列表）
+/// 返回 `None`，[`EMPTY_MARKER`] 归一化为空字符串。
+///
+/// JNI 字段伪装与属性表生成共用这一份归一化，保证 `Build.*` 与对应属性看到同一个值。
+pub fn field_str(field: &Option<String>) -> Option<&str> {
     match field.as_deref() {
-        Some(value) if !value.is_empty() && value != "__DELETE__" => {
-            Some(if value == "__EMPTY__" {
-                String::new()
-            } else {
-                value.to_string()
-            })
+        Some(value) if !value.is_empty() && value != DELETE_MARKER => {
+            Some(if value == EMPTY_MARKER { "" } else { value })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn field_str_normalizes_markers() {
+        let field = |value: &str| Some(value.to_string());
+        assert_eq!(field_str(&field("pixel")), Some("pixel"));
+        assert_eq!(field_str(&field(EMPTY_MARKER)), Some(""));
+        assert_eq!(field_str(&field(DELETE_MARKER)), None);
+        assert_eq!(field_str(&field("")), None);
+        assert_eq!(field_str(&None), None);
+        // 大小写不同的近似标记按普通值处理
+        assert_eq!(field_str(&field("__delete__")), Some("__delete__"));
+    }
+
+    #[test]
+    fn is_delete_only_matches_the_marker() {
+        assert!(is_delete(&Some(DELETE_MARKER.to_string())));
+        assert!(!is_delete(&Some(EMPTY_MARKER.to_string())));
+        assert!(!is_delete(&Some(String::new())));
+        assert!(!is_delete(&None));
+    }
+
+    #[test]
+    fn valid_dpi_clamps_to_supported_range() {
+        assert_eq!(valid_dpi(Some(120)), Some(120));
+        assert_eq!(valid_dpi(Some(640)), Some(640));
+        assert_eq!(valid_dpi(Some(119)), None);
+        assert_eq!(valid_dpi(Some(641)), None);
+        assert_eq!(valid_dpi(None), None);
     }
 }

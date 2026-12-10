@@ -4,9 +4,12 @@
 
 //! 降级路径：原地 COW remap（`PropBackend::resolve` 失败时）与 `hide_maps` 卸载。
 
-use std::cell::RefCell;
+use std::{cell::RefCell, ffi::c_void};
 
 use log::info;
+use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
+
+use crate::procmaps;
 
 use super::mappings::PropAreaMapping;
 
@@ -55,34 +58,32 @@ pub(super) fn ensure_prop_area_private(
 
     let size = mapping.end - mapping.start;
 
-    let cpath = std::ffi::CString::new(mapping.path.as_str())
-        .map_err(|_| anyhow::anyhow!("invalid path: {path}", path = mapping.path))?;
-    let fd = unsafe { libc::open(cpath.as_ptr(), libc::O_RDONLY) };
-    if fd < 0 {
-        anyhow::bail!(
-            "open({path}): {err}",
-            path = mapping.path,
-            err = std::io::Error::last_os_error()
-        );
-    }
+    // `OwnedFd`：fd 在 mmap 之前打开、由 RAII 在 mmap 之后关闭（作用域到函数尾）。
+    let fd = rustix::fs::open(
+        mapping.path.as_str(),
+        rustix::fs::OFlags::RDONLY,
+        rustix::fs::Mode::empty(),
+    )
+    .map_err(|err| anyhow::anyhow!("open({path}): {err}", path = mapping.path))?;
 
+    // SAFETY: `MAP_FIXED` 原地替换 [start, start+size) 这一段已存在的映射（来自
+    // `/proc/self/maps` 快照）；`size` 与 `offset` 均取自同一快照，且 offset 为页对齐。
     let ret = unsafe {
-        libc::mmap(
-            mapping.start as *mut libc::c_void,
+        mmap(
+            mapping.start as *mut c_void,
             size,
-            libc::PROT_READ | libc::PROT_WRITE,
-            libc::MAP_PRIVATE | libc::MAP_FIXED,
-            fd,
-            mapping.offset as libc::off_t,
+            ProtFlags::READ | ProtFlags::WRITE,
+            MapFlags::PRIVATE | MapFlags::FIXED,
+            &fd,
+            mapping.offset,
         )
     };
-    unsafe { libc::close(fd) };
+    drop(fd);
 
-    if ret == libc::MAP_FAILED {
+    if let Err(err) = ret {
         anyhow::bail!(
             "mmap COW remap failed for {path}: {err}",
-            path = mapping.path,
-            err = std::io::Error::last_os_error()
+            path = mapping.path
         );
     }
 
@@ -113,35 +114,25 @@ pub fn unmap_prop_areas(patterns: &[String]) {
         return;
     }
 
-    let Ok(maps) = std::fs::read_to_string("/proc/self/maps") else {
+    let Ok(maps) = std::fs::read_to_string(procmaps::SELF_MAPS) else {
         return;
     };
 
     for line in maps.lines() {
-        if !line.contains("/dev/__properties__/") {
+        if !line.contains(procmaps::PROP_AREA_PREFIX) {
             continue;
         }
         if !patterns.iter().any(|p| line.contains(p.as_str())) {
             continue;
         }
 
-        let mut ws = line.split_whitespace();
-        let Some(range) = ws.next() else { continue };
-
-        let Some((start_s, end_s)) = range.split_once('-') else {
-            continue;
-        };
-        let Ok(start) = usize::from_str_radix(start_s, 16) else {
-            continue;
-        };
-        let Ok(end) = usize::from_str_radix(end_s, 16) else {
+        let Some(region) = procmaps::parse_region(line) else {
             continue;
         };
 
-        let size = end - start;
-        let ret = unsafe { libc::munmap(start as *mut libc::c_void, size) };
-        if ret == 0 {
-            info!("Unmapped prop area: {range}");
+        // SAFETY: `region` 来自刚读取的 `/proc/self/maps`，起点与大小如实传给内核。
+        if unsafe { munmap(region.start as *mut c_void, region.size()) }.is_ok() {
+            info!("Unmapped prop area: {:x}-{:x}", region.start, region.end);
         }
     }
 }

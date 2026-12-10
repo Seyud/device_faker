@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Seyud
 // Device Faker: https://github.com/Seyud/device_faker
 
-use std::sync::Mutex;
-
-use libc::{c_int, c_void};
+use std::{
+    ffi::{c_int, c_void},
+    sync::Mutex,
+};
 
 #[derive(Clone, Copy)]
 struct AtexitEntry {

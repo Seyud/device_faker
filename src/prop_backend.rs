@@ -11,8 +11,8 @@ use std::collections::HashSet;
 use anyhow::{Context, bail};
 use log::{info, warn};
 
-/// 属性区映射路径前缀。
-const PROP_PREFIX: &str = "/dev/__properties__/";
+use crate::procmaps::{self, PROP_AREA_PREFIX, Region};
+use crate::sys::{FnSystemPropertyFind, system_property_find};
 
 /// 在 `ContextsSerialized` 对象里搜索 context 数组字段的窗口大小。
 /// 只用于限定扫描范围，具体字段偏移仍由扫描 + 校验得出。
@@ -31,33 +31,23 @@ const PROBE_KEYS: &[&str] = &[
 
 // ── /proc/self/maps ──────────────────────────────────────────────────────────
 
-struct Region {
-    start: usize,
-    end: usize,
-    offset: u64,
-    writable: bool,
-    exec: bool,
-    /// `major:minor`，与 `inode` 一起标识映射来源的文件
-    dev: String,
-    inode: u64,
-    path: String,
+/// 本进程的 maps 快照；字段借用 maps 文本（[`crate::procmaps`]），解析零堆分配。
+///
+/// 区域按地址升序、互不重叠（内核在 mmap 读锁下顺序输出），地址查找走二分——
+/// 解析后端结构要做几百次「这个地址落在哪个映射里」，原先每次都是全表线性扫描。
+struct Maps<'a> {
+    regions: Vec<Region<'a>>,
 }
 
-struct Maps {
-    regions: Vec<Region>,
-}
-
-impl Maps {
-    fn load() -> Self {
-        let mut regions = Vec::new();
-        if let Ok(text) = std::fs::read_to_string("/proc/self/maps") {
-            for line in text.lines() {
-                if let Some(r) = Region::parse(line) {
-                    regions.push(r);
-                }
-            }
+impl<'a> Maps<'a> {
+    /// 解析 maps 文本。空表、乱序或相互重叠都返回 `None`（按「maps 不可用」处理）：
+    /// 二分查找依赖「升序且互不重叠」，与其冒读错地址的风险，不如让调用方降级。
+    fn parse(text: &'a str) -> Option<Self> {
+        let regions: Vec<Region<'a>> = procmaps::regions(text).collect();
+        if regions.is_empty() || !regions.windows(2).all(|w| w[0].end <= w[1].start) {
+            return None;
         }
-        Self { regions }
+        Some(Self { regions })
     }
 
     /// `[addr, addr+len)` 是否完整落在某个映射内。
@@ -68,13 +58,14 @@ impl Maps {
         let Some(end) = addr.checked_add(len) else {
             return false;
         };
-        self.regions.iter().any(|r| addr >= r.start && end <= r.end)
+        self.region_of(addr).is_some_and(|r| end <= r.end)
     }
 
-    fn region_of(&self, addr: usize) -> Option<&Region> {
-        self.regions
-            .iter()
-            .find(|r| addr >= r.start && addr < r.end)
+    /// 包含 `addr` 的映射（区间之间有空洞时为 `None`）。
+    fn region_of(&self, addr: usize) -> Option<&Region<'a>> {
+        // 第一个 `end > addr` 的区域；它包含 addr 当且仅当 start <= addr。
+        let idx = self.regions.partition_point(|r| r.end <= addr);
+        self.regions.get(idx).filter(|r| r.contains(addr))
     }
 
     /// 本进程所有 `/dev/__properties__/*` 映射的起始地址。
@@ -82,37 +73,9 @@ impl Maps {
     fn prop_area_starts(&self) -> HashSet<usize> {
         self.regions
             .iter()
-            .filter(|r| r.path.starts_with(PROP_PREFIX) && r.offset == 0)
+            .filter(|r| r.path.starts_with(PROP_AREA_PREFIX) && r.offset == 0)
             .map(|r| r.start)
             .collect()
-    }
-}
-
-impl Region {
-    fn parse(line: &str) -> Option<Self> {
-        let mut ws = line.split_whitespace();
-        let range = ws.next()?;
-        let perms = ws.next()?;
-        let offset = ws.next()?;
-        let dev = ws.next()?;
-        let inode = ws.next()?;
-        let path = ws.next().unwrap_or("");
-        let (start_s, end_s) = range.split_once('-')?;
-        Some(Self {
-            start: usize::from_str_radix(start_s, 16).ok()?,
-            end: usize::from_str_radix(end_s, 16).ok()?,
-            offset: u64::from_str_radix(offset, 16).ok()?,
-            writable: perms.as_bytes().get(1) == Some(&b'w'),
-            exec: perms.as_bytes().get(2) == Some(&b'x'),
-            dev: dev.to_string(),
-            inode: inode.parse::<u64>().ok()?,
-            path: path.to_string(),
-        })
-    }
-
-    /// 与另一个映射是否来自同一个文件（同一 `dev:inode`）。
-    fn same_file(&self, other: &Self) -> bool {
-        self.inode != 0 && self.dev == other.dev && self.inode == other.inode
     }
 }
 
@@ -214,16 +177,15 @@ impl PropBackend {
 
     /// 运行期解析 bionic 属性后端。失败时返回 `Err`，调用方应降级。
     pub fn resolve() -> anyhow::Result<Self> {
-        let maps = Maps::load();
-        if maps.regions.is_empty() {
+        // maps 文本留在栈上，`maps` 里的所有字段都借用它。
+        let maps_text = std::fs::read_to_string(procmaps::SELF_MAPS).unwrap_or_default();
+        let Some(maps) = Maps::parse(&maps_text) else {
             bail!("/proc/self/maps unreadable");
-        }
+        };
 
-        let wrapper =
-            unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"__system_property_find".as_ptr()) as usize };
-        if wrapper == 0 {
-            bail!("dlsym(__system_property_find) failed");
-        }
+        let find_fn =
+            system_property_find().with_context(|| "dlsym(__system_property_find) failed")?;
+        let wrapper = find_fn as usize;
 
         let singleton = find_singleton(wrapper, &maps)?;
         let (backend, backend_src) = find_backend(wrapper, singleton, &maps);
@@ -351,7 +313,7 @@ impl PropBackend {
 /// ⚠️ 注意不能拿 `maps` 里的**路径**做比较：单例所在的 `.bss` 在运行时是
 /// 独立的匿名映射（`[anon:.bss]`），路径与 libc 的 `.text` 不同，
 /// 但 vptr 所在的 `.data.rel.ro` 与 `.text` 同属 libc.so 文件 —— 故用 `dev:inode` 比对。
-fn find_singleton(wrapper: usize, maps: &Maps) -> anyhow::Result<usize> {
+fn find_singleton(wrapper: usize, maps: &Maps<'_>) -> anyhow::Result<usize> {
     let code = maps
         .region_of(wrapper)
         .ok_or_else(|| anyhow::anyhow!("__system_property_find not in any mapping"))?;
@@ -368,7 +330,7 @@ fn find_singleton(wrapper: usize, maps: &Maps) -> anyhow::Result<usize> {
         let Some(region) = maps.region_of(target) else {
             continue;
         };
-        if !region.writable || !maps.readable(target, 16) {
+        if !region.writable() || !maps.readable(target, 16) {
             continue;
         }
         let vptr = unsafe { read_u64(target) } as usize;
@@ -387,7 +349,7 @@ fn find_singleton(wrapper: usize, maps: &Maps) -> anyhow::Result<usize> {
 ///
 /// 返回 `(对象地址, 来源说明)`。优先按指令解码；解码失败时退回「单例本体」
 /// ——`SystemProperties::AreaInit` 会把该字段写成 `this`，所以正常进程里两者相同。
-fn find_backend(wrapper: usize, singleton: usize, maps: &Maps) -> (usize, &'static str) {
+fn find_backend(wrapper: usize, singleton: usize, maps: &Maps<'_>) -> (usize, &'static str) {
     if let Some(find_fn) = find_tail_call(wrapper, maps)
         && let Some((inited_off, backend_off)) = decode_find_layout(find_fn, maps)
     {
@@ -406,7 +368,7 @@ fn find_backend(wrapper: usize, singleton: usize, maps: &Maps) -> (usize, &'stat
 }
 
 /// 在导出包装里找尾部无条件跳转（`b SystemProperties::Find`）。
-fn find_tail_call(wrapper: usize, maps: &Maps) -> Option<usize> {
+fn find_tail_call(wrapper: usize, maps: &Maps<'_>) -> Option<usize> {
     let code = maps.region_of(wrapper)?;
     for i in 0..8 {
         let pc = wrapper + i * 4;
@@ -420,7 +382,7 @@ fn find_tail_call(wrapper: usize, maps: &Maps) -> Option<usize> {
         let Some(region) = maps.region_of(target) else {
             continue;
         };
-        if region.exec && region.same_file(code) {
+        if region.exec() && region.same_file(code) {
             return Some(target);
         }
     }
@@ -431,7 +393,7 @@ fn find_tail_call(wrapper: usize, maps: &Maps) -> Option<usize> {
 ///
 /// 两者都是「以 `this`（入口参数 x0）为基址的 load」，且 `inited_` 是
 /// 紧随其后的那个字节字段（`backend_off < inited_off`）。
-fn decode_find_layout(find_fn: usize, maps: &Maps) -> Option<(usize, usize)> {
+fn decode_find_layout(find_fn: usize, maps: &Maps<'_>) -> Option<(usize, usize)> {
     let mut inited_off = None;
     let mut backend_off = None;
     for i in 0..16 {
@@ -465,9 +427,8 @@ fn decode_find_layout(find_fn: usize, maps: &Maps) -> Option<(usize, usize)> {
 }
 
 /// 调用 `__system_property_find` 探测某个 key 实际路由到哪个区。
-fn probe_area_start(wrapper: usize, maps: &Maps) -> Option<usize> {
-    type FindFn = unsafe extern "C" fn(*const libc::c_char) -> *const libc::c_void;
-    let find: FindFn = unsafe { std::mem::transmute(wrapper) };
+fn probe_area_start(wrapper: usize, maps: &Maps<'_>) -> Option<usize> {
+    let find: FnSystemPropertyFind = unsafe { std::mem::transmute(wrapper) };
     for key in PROBE_KEYS {
         let Ok(ckey) = std::ffi::CString::new(*key) else {
             continue;
@@ -478,7 +439,7 @@ fn probe_area_start(wrapper: usize, maps: &Maps) -> Option<usize> {
         }
         let addr = pi as usize;
         if let Some(r) = maps.region_of(addr)
-            && r.path.starts_with(PROP_PREFIX)
+            && r.path.starts_with(PROP_AREA_PREFIX)
             && r.offset == 0
         {
             return Some(r.start);
@@ -505,7 +466,7 @@ struct ContextArray {
 /// 5. 若探针拿到了路由结果，数组里必须包含该区（行为锚点）。
 fn find_context_array(
     backend: usize,
-    maps: &Maps,
+    maps: &Maps<'_>,
     area_starts: &HashSet<usize>,
     probe: Option<usize>,
 ) -> anyhow::Result<ContextArray> {
@@ -578,4 +539,198 @@ fn validate_context_array(
         }
     }
     nonzero >= 3 && distinct.len() >= 2 && has_probe
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── AArch64 指令解码（对照 docs/features/cow-props-area-exposure.md 里的真实反汇编）──
+
+    #[test]
+    fn decode_adr_matches_bionic_wrapper() {
+        // `__system_property_find` @0x8ef90 里的 `adr x0, 0x114a20 <system_properties>`
+        assert_eq!(decode_adr(0x1042_d480, 0x8ef90), Some(0x114a20));
+        // `adr x0, .+8`
+        assert_eq!(decode_adr(0x1000_0040, 0x1000), Some(0x1008));
+        // 负偏移：imm = -1 → pc - 1
+        assert_eq!(decode_adr(0x70ff_ffe0, 0x1000), Some(0x0fff));
+        // ADRP（bit31 = 1）、B、非跳转指令都不匹配
+        assert_eq!(decode_adr(0x9000_0000, 0x1000), None);
+        assert_eq!(decode_adr(0x1400_0000, 0x1000), None);
+        assert_eq!(decode_adr(0xd503_201f, 0x1000), None);
+    }
+
+    #[test]
+    fn decode_b_uses_word_offset() {
+        // `b .+8`：imm26 = 2 → pc + 2 × 4
+        assert_eq!(decode_b(0x1400_0002, 0x1000), Some(0x1008));
+        // 负偏移：imm26 = -1 → pc - 4
+        assert_eq!(decode_b(0x17ff_ffff, 0x1000), Some(0x0ffc));
+        // BL / 条件跳转不是尾部无条件跳转
+        assert_eq!(decode_b(0x9400_0002, 0x1000), None);
+        assert_eq!(decode_b(0x5400_0002, 0x1000), None);
+    }
+
+    #[test]
+    fn decode_ldst_imm_extracts_size_offset_and_registers() {
+        // `SystemProperties::Find` 序言：`ldrb w8, [x0, #0x490]`（inited_）、`ldr x0, [x0, #0x480]`（backend）
+        assert_eq!(decode_ldst_imm(0x3952_4008), Some((0, 1, 0x490, 0, 8)));
+        assert_eq!(decode_ldst_imm(0xf952_0000), Some((3, 1, 0x480, 0, 0)));
+        // STR（opc = 0）同样能解出字段，由调用方按 opc 过滤
+        assert_eq!(decode_ldst_imm(0x3900_0000), Some((0, 0, 0, 0, 0)));
+        assert_eq!(decode_ldst_imm(0x1400_0000), None);
+    }
+
+    // ── maps 查找 ──────────────────────────────────────────────────────────────
+
+    const MAPS_TEXT: &str = "1000-2000 r--p 00000000 fd:01 7 /system/lib64/libc.so\n\
+                             2000-3000 rw-p 00100000 fd:01 7 /system/lib64/libc.so\n\
+                             4000-5000 r--p 00000000 00:00 0 [anon:.bss]\n";
+
+    #[test]
+    fn maps_lookup_uses_boundaries_and_holes() {
+        let maps = Maps::parse(MAPS_TEXT).unwrap();
+        assert_eq!(maps.regions.len(), 3);
+
+        let start_of = |addr| maps.region_of(addr).map(|r| r.start);
+        assert_eq!(start_of(0x1000), Some(0x1000));
+        assert_eq!(start_of(0x1fff), Some(0x1000));
+        assert_eq!(start_of(0x2000), Some(0x2000));
+        assert_eq!(start_of(0x2abc), Some(0x2000));
+        // 区间之间的空洞、首尾之外
+        assert_eq!(start_of(0x0fff), None);
+        assert_eq!(start_of(0x3000), None);
+        assert_eq!(start_of(0x3fff), None);
+        assert_eq!(start_of(0x5000), None);
+        assert_eq!(start_of(usize::MAX), None);
+
+        assert!(maps.region_of(0x2800).unwrap().writable());
+        assert!(!maps.region_of(0x1800).unwrap().writable());
+        assert!(!maps.region_of(0x4800).unwrap().exec());
+
+        assert!(maps.readable(0x1000, 0x1000));
+        assert!(maps.readable(0x1fff, 1));
+        // 跨出映射尾部 / 落在空洞 / 空地址 / 溢出
+        assert!(!maps.readable(0x1fff, 2));
+        assert!(!maps.readable(0x3000, 0x100));
+        assert!(!maps.readable(0, 16));
+        assert!(!maps.readable(usize::MAX, 16));
+        // 零长度：地址在映射内才算可读。空洞起点（上一区间的右端点）不算——
+        // 旧的全表扫描用 `end <= r.end` 的闭区间比较，在这里会误判为 true；生产代码
+        // 从不传 0，新语义更严格也更合理。
+        assert!(maps.readable(0x2abc, 0));
+        assert!(!maps.readable(0x3000, 0));
+
+        assert_eq!(maps.prop_area_starts(), HashSet::new());
+    }
+
+    #[test]
+    fn prop_area_starts_need_file_offset_zero() {
+        let text = "7000-9000 r--s 00000000 00:18 3 /dev/__properties__/build_prop\n\
+                    9000-b000 rw-p 00000000 00:18 4 /dev/__properties__/u:object_r:default_prop:s0\n\
+                    b000-c000 r--s 00010000 00:18 3 /dev/__properties__/build_prop\n\
+                    c000-d000 r--p 00000000 00:18 3 /dev/__properties__/build_prop (deleted)\n";
+        let maps = Maps::parse(text).unwrap();
+        let starts = maps.prop_area_starts();
+        assert_eq!(starts, HashSet::from([0x7000, 0x9000, 0xc000]));
+    }
+
+    #[test]
+    fn unordered_or_overlapping_maps_are_rejected() {
+        assert!(Maps::parse("").is_none());
+        assert!(
+            Maps::parse(
+                "1000-2000 r--p 0 00:00 0\n3000-4000 r--p 0 00:00 0\n2000-3000 r--p 0 00:00 0\n"
+            )
+            .is_none()
+        );
+        assert!(Maps::parse("1000-2000 r--p 0 00:00 0\n1001-3000 r--p 0 00:00 0\n").is_none());
+    }
+
+    /// 旧的线性扫描定义，作为二分查找的对照。
+    fn readable_linear(maps: &Maps<'_>, addr: usize, len: usize) -> bool {
+        if addr == 0 {
+            return false;
+        }
+        let Some(end) = addr.checked_add(len) else {
+            return false;
+        };
+        maps.regions.iter().any(|r| addr >= r.start && end <= r.end)
+    }
+
+    /// 在本进程的真实 maps 上，把二分查找与原来的线性扫描逐点对照
+    /// （`readable` 只对照 `len ≥ 1`：零长度的空洞边界是旧实现的闭区间副作用，
+    /// 见 `maps_lookup_uses_boundaries_and_holes`）。
+    #[test]
+    fn binary_search_matches_linear_scan_on_real_maps() {
+        let text = std::fs::read_to_string(procmaps::SELF_MAPS).unwrap();
+        let maps = Maps::parse(&text).expect("kernel emits sorted maps");
+        assert!(!maps.regions.is_empty());
+
+        let mut probes = vec![0, 1, usize::MAX];
+        for r in &maps.regions {
+            probes.extend([r.start, r.end, r.start + r.size() / 2]);
+            probes.extend([r.start.saturating_sub(1), r.end.saturating_add(1)]);
+        }
+
+        let mut checked = 0;
+        for &addr in &probes {
+            let found = maps.region_of(addr).map(|r| r.start);
+            let linear = maps
+                .regions
+                .iter()
+                .find(|r| r.contains(addr))
+                .map(|r| r.start);
+            assert_eq!(found, linear, "region_of({addr:#x})");
+
+            for len in [1, 4, 8, 16, 0x1000] {
+                assert_eq!(
+                    maps.readable(addr, len),
+                    readable_linear(&maps, addr, len),
+                    "readable({addr:#x}, {len})"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked > 100);
+    }
+
+    /// 真机端到端：在一个普通进程里解析出 bionic 的 context 节点数组，
+    /// 覆盖 maps 解析 → 二分查找 → ADR/B/LDRB 解码 → 结构扫描整条链路。
+    #[cfg(target_os = "android")]
+    #[test]
+    fn resolves_backend_on_this_device() {
+        let find = system_property_find().expect("__system_property_find resolves");
+
+        // 预热：让 bionic 把各 context 的属性区映射进本进程（resolve 要求至少 8 个）。
+        for key in [
+            "ro.build.id",
+            "ro.product.model",
+            "ro.hardware",
+            "ro.build.version.sdk",
+            "ro.build.fingerprint",
+            "ro.vendor.build.fingerprint",
+            "ro.bootimage.build.fingerprint",
+            "ro.product.odm.device",
+            "ro.product.vendor.device",
+            "persist.sys.timezone",
+            "sys.boot_completed",
+            "dalvik.vm.heapsize",
+        ] {
+            let ckey = std::ffi::CString::new(key).unwrap();
+            unsafe { find(ckey.as_ptr()) };
+        }
+
+        let backend = PropBackend::resolve().expect("prop backend must resolve on a real device");
+        assert!((8..=4096).contains(&backend.count));
+        assert!(backend.stride >= 8 && backend.pa_off < backend.stride);
+        assert!(backend.contexts % 8 == 0);
+        assert_eq!(backend.node_count(), backend.count);
+        // 至少探针路由到的那个区挂在某个节点上（find_context_array 的行为锚点）
+        let mapped = (0..backend.count)
+            .filter(|&i| backend.node_area(i) != 0)
+            .count();
+        assert!(mapped >= 3);
+    }
 }

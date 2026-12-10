@@ -20,7 +20,21 @@ toml = { version = "1.0", features = ["parse", "preserve_order"] }
 indexmap = { version = "2.13", features = ["serde"] }
 zygisk-api = { git = "https://github.com/Seyud/zygisk-api-rs.git" }
 serde_json = "1.0.149"
-libc = "0.2"
+# 系统调用走 rustix：失败返回 Result，没有 MAP_FAILED / -1 这类容易漏判的哨兵值，
+# fd 由 OwnedFd 管理。只开用得到的 feature。
+# 注意：**libc crate 仍在依赖树里**——rustix 在 android 目标上用的是它的 libc 后端
+# （build.rs：`os != "linux"` 即选 libc 后端，只有纯 linux 目标才走 linux_raw 裸 syscall），
+# memmap2 / prop-rs-android / zygisk-api 也各自直接依赖 libc。本 crate 自己不再写
+# `libc::`，但二进制并没有甩掉 libc。
+# dlsym / kill(pid, 0) / pidfd_open / localtime_r 这几个 rustix 在 android 上不提供，
+# 见 src/sys.rs 的 extern 声明。
+rustix = { version = "1.1", default-features = false, features = [
+    "std",
+    "mm",      # mmap / mprotect / munmap（属性区私有副本）
+    "event",   # inotify / epoll / eventfd（配置热加载、会话死亡监视）
+    "fs",      # inotify 的 add_watch 在 fs 下
+    "process", # pidfd_open / prctl(PR_SET_VMA_ANON_NAME) / waitpid
+] }
 prop-rs-android = { git = "https://github.com/KernelSU2/ksu_props", rev = "f5c0e7385634e417092aee53611d9447033045de" }
 memmap2 = "0.9.11"
 # 前台 UidObserver：root binder 注册 ActivityManager.registerUidObserver，

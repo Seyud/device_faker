@@ -12,11 +12,15 @@
 //! context 的节点上，并把节点的 `context_` 换成 app 可读的 context 名，使 bionic
 //! specialize 后的 SELinux 复查不再回收它。
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    ffi::c_void,
+};
 
 use log::{info, warn};
 use prop_rs_android::mmap_prop_area::MmapPropArea;
+use rustix::mm::{MprotectFlags, mprotect};
 
 use crate::prop_backend::PropBackend;
 
@@ -79,6 +83,25 @@ pub fn apply_unreadable_ctx_synth(
         return Ok(0);
     };
 
+    // 1) 预热 + 初筛，一轮 find 同时干两件事：让 bionic 对每个显式 key 做一次惰性映射
+    //    尝试（之后的 maps 快照才能区分「可读但尚未映射」与「本进程永远映射不了」），
+    //    并借返回值直接排除「本进程已可读」的 key——那些已由常规路径（已有属性/私有
+    //    副本）覆盖。只遍历显式 key，不扫整个 prop_map；全部可读时就此打住，
+    //    连 maps 快照都不用读。
+    let mut candidates: Vec<(&String, &String)> = Vec::new();
+    for key in explicit {
+        let Some(value) = prop_map.get(key) else {
+            continue;
+        };
+        if find_key(find_fn, key).is_some() {
+            continue;
+        }
+        candidates.push((key, value));
+    }
+    if candidates.is_empty() {
+        return Ok(0);
+    }
+
     // 诊断：伪装执行时刻本进程的 SELinux 域。zygote 域 ⇒ 此刻仍能读 app 不可读的属性区，
     // 因此「此刻 find 得到」不能作为「app 可读」的判据。
     if let Ok(dom) = std::fs::read_to_string("/proc/self/attr/current") {
@@ -88,27 +111,10 @@ pub fn apply_unreadable_ctx_synth(
         );
     }
 
-    // 1) 预热：让 bionic 对每个显式 key 做一次惰性映射尝试。之后 maps 快照才能
-    //    区分「可读但尚未映射」与「本进程永远映射不了（SELinux 拒绝）」。
-    for key in explicit.iter() {
-        if !prop_map.contains_key(key) {
-            continue;
-        }
-        if let Ok(ckey) = std::ffi::CString::new(key.as_str()) {
-            unsafe { find_fn(ckey.as_ptr()) };
-        }
-    }
-
     // 2) 候选：显式 key && 本进程 find 不到 && 路由区未映射 && 未被 hide_maps 命中
     let mappings = collect_prop_area_mappings();
     let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    for (key, value) in prop_map {
-        if !explicit.contains(key) {
-            continue;
-        }
-        if find_key(find_fn, key).is_some() {
-            continue; // 本进程已可读：正常路径（已有属性/私有副本）已覆盖
-        }
+    for (key, value) in candidates {
         let Some(path) = context_area_path(key) else {
             continue;
         };
@@ -261,8 +267,9 @@ fn synth_and_attach(
     // 4.4 泄漏映射（context 节点长期持有），命名成中性 VMA 后 seal 成只读。
     //     命名必须在仍可写时做（RO 后 PR_SET 会变成 [anon:<fault>]）。
     std::mem::forget(area);
-    name_anon_vma(start as *mut libc::c_void, size);
-    let _ = unsafe { libc::mprotect(start as *mut libc::c_void, size, libc::PROT_READ) };
+    name_anon_vma(start as *mut c_void, size);
+    // 尽力而为：失败只是合成区保持可写。
+    let _ = unsafe { mprotect(start as *mut c_void, size, MprotectFlags::READ) };
 
     SYNTH_AREAS.with(|c| {
         c.borrow_mut().push(SynthArea {

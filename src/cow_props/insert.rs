@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use log::{info, warn};
 use prop_rs_android::mmap_prop_area::PROP_INFO_LONG_FLAG;
 
+use crate::procmaps::PROP_AREA_PREFIX;
 use crate::prop_backend::PropBackend;
 
 use super::area::{open_area, readonly_area, writable_area_for_mapping};
@@ -67,7 +68,7 @@ pub(super) fn context_area_path(key: &str) -> Option<String> {
     match prop_rs_android::sys_prop::area_path(key) {
         Ok(path) => {
             let path = path.to_string_lossy().into_owned();
-            if path.starts_with("/dev/__properties__/") {
+            if path.starts_with(PROP_AREA_PREFIX) {
                 Some(path)
             } else {
                 None
@@ -122,7 +123,7 @@ pub(super) fn cow_patch_new(
 
             let mut found_paths = Vec::new();
             for mapping in mappings {
-                if !mapping.path.starts_with("/dev/__properties__/") {
+                if !mapping.path.starts_with(PROP_AREA_PREFIX) {
                     continue;
                 }
                 if !mapping.path.contains("build_prop")
