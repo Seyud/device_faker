@@ -5,7 +5,7 @@
 -->
 
 <template>
-  <div class="template-page">
+  <div class="page template-page">
     <Transition :name="viewTransitionName" @after-enter="handleViewAfterEnter">
       <OnlineTemplateLibraryView
         v-if="onlineTemplatesStore.libraryOpen"
@@ -22,27 +22,29 @@
           @search="handleSearch"
         />
 
-        <div v-if="conflictingPackages.length > 0" class="conflict-banner">
-          <div class="conflict-banner-head">
-            <strong>{{ t('templates.conflict.banner_title') }}</strong>
+        <MiuixCard v-if="conflictingPackages.length > 0" class="card conflict-card">
+          <div class="conflict-banner">
+            <div class="conflict-banner-head">
+              <strong>{{ t('templates.conflict.banner_title') }}</strong>
+            </div>
+            <p class="conflict-banner-desc">{{ t('templates.conflict.banner_desc') }}</p>
+            <ul class="conflict-list">
+              <li v-for="conflict in conflictingPackages" :key="conflict.packageName">
+                <code class="conflict-pkg">{{ conflict.packageName }}</code>
+                <span class="conflict-effective">
+                  {{ t('templates.conflict.effective', { name: conflict.templates[0] }) }}
+                </span>
+                <span class="conflict-ignored">
+                  {{
+                    t('templates.conflict.ignored', {
+                      names: conflict.templates.slice(1).join(', '),
+                    })
+                  }}
+                </span>
+              </li>
+            </ul>
           </div>
-          <p class="conflict-banner-desc">{{ t('templates.conflict.banner_desc') }}</p>
-          <ul class="conflict-list">
-            <li v-for="conflict in conflictingPackages" :key="conflict.packageName">
-              <code class="conflict-pkg">{{ conflict.packageName }}</code>
-              <span class="conflict-effective">
-                {{ t('templates.conflict.effective', { name: conflict.templates[0] }) }}
-              </span>
-              <span class="conflict-ignored">
-                {{
-                  t('templates.conflict.ignored', {
-                    names: conflict.templates.slice(1).join(', '),
-                  })
-                }}
-              </span>
-            </li>
-          </ul>
-        </div>
+        </MiuixCard>
 
         <TemplateList
           :entries="filteredTemplates"
@@ -53,7 +55,7 @@
         />
 
         <TemplateDialog
-          v-if="dialogVisible"
+          v-if="dialogMounted"
           v-model="dialogVisible"
           :is-editing="isEditing"
           :locale="locale"
@@ -62,15 +64,16 @@
           @saved="handleTemplateSaved"
         />
 
-        <TemplateTransferDialog v-if="transferDialogVisible" v-model="transferDialogVisible" />
+        <TemplateTransferDialog v-if="transferDialogMounted" v-model="transferDialogVisible" />
       </div>
     </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onActivated, ref } from 'vue'
+import { computed, defineAsyncComponent, onActivated, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { MiuixCard } from 'miuix-vue'
 import TemplateHeader from '../components/templates/TemplateHeader.vue'
 import TemplateList from '../components/templates/TemplateList.vue'
 import OnlineTemplateLibraryView from '../components/OnlineTemplateLibraryView.vue'
@@ -78,7 +81,7 @@ import { useConfigStore } from '../stores/config'
 import { useOnlineTemplatesStore } from '../stores/onlineTemplates'
 import { useModalHistory } from '../composables/useModalHistory'
 import { useI18n } from '../utils/i18n'
-import { useLazyMessageBox } from '../utils/elementPlus'
+import { confirmDialog } from '../utils/dialog'
 import { copyTextToClipboard, stringifyTemplatesToToml } from '../utils/templateTransfer'
 import { findConflictingPackages } from '../utils/config'
 import { toast } from 'kernelsu-alt'
@@ -95,7 +98,6 @@ const configStore = useConfigStore()
 const onlineTemplatesStore = useOnlineTemplatesStore()
 const { libraryOpen } = storeToRefs(onlineTemplatesStore)
 const { t, locale } = useI18n()
-const getMessageBox = useLazyMessageBox()
 
 const searchQuery = ref('')
 const viewTransitionName = ref<'template-library-forward' | 'template-library-back'>(
@@ -143,6 +145,15 @@ function handleSearch(query: string) {
 
 const dialogVisible = ref(false)
 const transferDialogVisible = ref(false)
+// 首次打开后保持挂载：关闭时立刻 v-if 卸载会把 MiuixDialog 的退场动画（AnimatePresence）一起拆掉
+const dialogMounted = ref(false)
+const transferDialogMounted = ref(false)
+watch(dialogVisible, (visible) => {
+  if (visible) dialogMounted.value = true
+})
+watch(transferDialogVisible, (visible) => {
+  if (visible) transferDialogMounted.value = true
+})
 const isEditing = ref(false)
 const editingTemplateName = ref<string | null>(null)
 const editingTemplate = ref<Template | null>(null)
@@ -205,17 +216,14 @@ async function handleExport(name: string, template: Template) {
 
 async function deleteTemplateConfirm(name: string) {
   try {
-    const messageBox = await getMessageBox()
-    await messageBox.confirm(
+    await confirmDialog(
       t('templates.dialog.delete_confirm', { name }),
       t('templates.dialog.delete_title'),
       {
         confirmButtonText: t('common.delete'),
         cancelButtonText: t('common.cancel'),
-        type: 'warning',
-        appendTo: 'body',
-        customClass: 'delete-confirm-box',
-        modalClass: 'delete-confirm-modal',
+        className: 'delete-confirm-box',
+        overlayClass: 'delete-confirm-modal',
       }
     )
 
@@ -241,35 +249,38 @@ onActivated(() => {
 </script>
 
 <style scoped>
+/* .page 只给顶部 12px（全局 .page 不带横向内边距），横向缩进全部交给 .card 的 12px 外边距。
+   position: relative 是视图切换动画的定位基准：离场视图绝对定位铺满，进场视图 relative 叠在上面。 */
 .template-page {
   --template-view-slide-distance: 1.25rem;
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
   overflow: hidden;
 }
 
+/* 子块各自带外边距（卡片 12px、搜索框 12px），这里不加 gap，否则每个沟槽都会翻倍。 */
 .template-home-view {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
   width: 100%;
 }
 
-/* 包名重复配置告警：多个模板声明同一包名时只有第一个生效 */
+/* 包名重复配置告警：多个模板声明同一包名时只有第一个生效。
+   miuix 没有 warning token，底色保留琥珀色，通过 --m-card-color 注入卡片（容器颜色走 CSS 变量）。 */
+.conflict-card {
+  --m-card-color: rgba(245, 158, 11, 0.1);
+}
+
 .conflict-banner {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
   padding: 0.75rem 0.875rem;
-  border-radius: 0.75rem;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.1);
-  color: var(--el-text-color-primary, inherit);
+  color: var(--m-color-on-surface-container);
 }
 
 .conflict-banner-head strong {
@@ -278,9 +289,9 @@ onActivated(() => {
 
 .conflict-banner-desc {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--m-text-body2-size);
   line-height: 1.5;
-  opacity: 0.85;
+  color: var(--m-color-on-surface-variant-summary);
 }
 
 .conflict-list {
@@ -297,15 +308,15 @@ onActivated(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: var(--m-text-footnote1-size);
 }
 
 .conflict-pkg {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: var(--m-text-footnote2-size);
   padding: 0.0625rem 0.3125rem;
-  border-radius: 0.25rem;
-  background: rgba(127, 127, 127, 0.15);
+  border-radius: var(--m-radius-xs);
+  background: var(--m-color-surface-container-high);
 }
 
 .conflict-effective {
@@ -313,7 +324,7 @@ onActivated(() => {
 }
 
 .conflict-ignored {
-  opacity: 0.7;
+  color: var(--m-color-on-surface-variant-summary);
   text-decoration: line-through;
 }
 
@@ -332,10 +343,14 @@ html.dark .conflict-effective {
   will-change: opacity, transform;
 }
 
+/* WebView 83 不认 inset：拆成四条 longhand。 */
 .template-library-forward-leave-active,
 .template-library-back-leave-active {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 1;
   width: 100%;
 }

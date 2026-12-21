@@ -28,7 +28,7 @@ import {
   loadTemplateIndex,
   type TemplateDetailLoadResult,
 } from '../utils/onlineTemplates'
-import { useLazyMessageBox } from '../utils/elementPlus'
+import { confirmDialog } from '../utils/dialog'
 import { useI18n } from '../utils/i18n'
 
 const CACHE_SCHEMA_VERSION = 2
@@ -127,7 +127,6 @@ export const useOnlineTemplatesStore = defineStore('online-templates', () => {
   const configStore = useConfigStore()
   const settingsStore = useSettingsStore()
   const { t } = useI18n()
-  const getMessageBox = useLazyMessageBox()
 
   const libraryOpen = ref(false)
   const keyword = ref('')
@@ -839,14 +838,12 @@ export const useOnlineTemplatesStore = defineStore('online-templates', () => {
     try {
       const existingTemplates = configStore.getTemplates()
       if (existingTemplates[item.name]) {
-        const messageBox = await getMessageBox()
-        await messageBox.confirm(
+        await confirmDialog(
           t('templates.online.messages.exists_confirm', { name: item.name }),
           t('templates.online.messages.exists_title'),
           {
             confirmButtonText: t('templates.online.messages.overwrite'),
             cancelButtonText: t('common.cancel'),
-            type: 'warning',
           }
         )
       }

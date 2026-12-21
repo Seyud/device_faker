@@ -5,41 +5,44 @@
 -->
 
 <template>
-  <div class="page-header">
-    <h2 class="page-title">{{ t('templates.title') }}</h2>
-    <div class="header-toolbar">
-      <div class="search-wrapper">
-        <Search :size="18" class="search-icon" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="search-input"
-          :placeholder="t('templates.search.placeholder')"
-        />
-        <button v-if="searchQuery" class="clear-btn" @click="clearSearch">
+  <div class="template-header">
+    <MiuixSmallTitle :text="t('templates.title')" />
+
+    <MiuixInput
+      v-model="searchQuery"
+      class="template-search"
+      :label="t('templates.search.placeholder')"
+    >
+      <template #leading>
+        <Search :size="18" />
+      </template>
+      <template #trailing>
+        <MiuixIconButton v-if="searchQuery" class="template-search-clear" @click="clearSearch">
           <X :size="16" />
-        </button>
-      </div>
-      <div class="header-actions" :class="{ 'vertical-layout': locale === 'en' }">
-        <button class="add-btn secondary" @click="emit('open-online')">
-          <Download :size="18" />
-          {{ t('templates.actions.online') }}
-        </button>
-        <button class="add-btn" @click="emit('open-create')">
-          <Plus :size="18" />
-          {{ t('templates.actions.new') }}
-        </button>
-        <button class="add-btn secondary" @click="emit('open-transfer')">
-          <ArrowLeftRight :size="18" />
-          {{ t('templates.actions.transfer') }}
-        </button>
-      </div>
+        </MiuixIconButton>
+      </template>
+    </MiuixInput>
+
+    <div class="header-actions" :class="{ 'vertical-layout': locale === 'en' }">
+      <MiuixButton class="header-action" @click="emit('open-online')">
+        <Download :size="18" />
+        {{ t('templates.actions.online') }}
+      </MiuixButton>
+      <MiuixButton class="header-action" type="primary" @click="emit('open-create')">
+        <Plus :size="18" />
+        {{ t('templates.actions.new') }}
+      </MiuixButton>
+      <MiuixButton class="header-action" @click="emit('open-transfer')">
+        <ArrowLeftRight :size="18" />
+        {{ t('templates.actions.transfer') }}
+      </MiuixButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ArrowLeftRight, Plus, Download, Search, X } from '@lucide/vue'
+import { MiuixButton, MiuixIconButton, MiuixInput, MiuixSmallTitle } from 'miuix-vue'
 import { toRefs, ref, watch } from 'vue'
 import { useI18n } from '../../utils/i18n'
 
@@ -66,166 +69,67 @@ watch(searchQuery, (value) => {
 </script>
 
 <style scoped>
-.page-header {
+/* 标题 / 搜索 / 按钮各自带 miuix 的行内缩进（SmallTitle 自带 28px，按钮与卡片同 12px），
+   容器不再加 gap，否则每个沟槽都会翻倍。 */
+.template-header {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  width: 100%;
 }
 
-.page-title {
-  font-size: 1.375rem;
-  font-weight: 600;
-  color: var(--text);
-  line-height: 1.3;
+/* MiuixInput 的根是 width:100%，带左右外边距会直接撑出容器，这里把宽度扣掉外边距。 */
+.template-search {
+  margin: 0 12px 12px;
+  width: calc(100% - 24px);
 }
 
-.header-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+.template-search-clear {
+  --m-icon-button-min-width: 32px;
+  --m-icon-button-min-height: 32px;
 }
 
 .header-actions {
   display: flex;
-  gap: 0.375rem;
-  flex-shrink: 0;
   flex-wrap: wrap;
+  margin: 0 12px 12px;
 }
 
+/* miuix 按钮默认 17px 字号 + 13px/16px 内边距，三颗并排时在手机列宽下放不下，
+   这里只把排版收窄（字号/内边距），颜色、按下反馈仍走 miuix 按钮自身。 */
+.header-action {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 8px;
+  font-size: var(--m-text-footnote1-size);
+  line-height: 1.25;
+  text-align: center;
+}
+
+/* 不依赖 flex gap（WebView 83 丢弃整条声明）：间距用兄弟选择器的外边距。 */
+.header-action + .header-action {
+  margin-left: 8px;
+}
+
+/* 按钮里是「图标 + 文本节点」，flex gap 的回退规则 `> * + *` 匹配不到文本节点，
+   图标右外边距自己补。 */
+.header-action :deep(svg) {
+  flex-shrink: 0;
+  margin-right: 0.375rem;
+}
+
+/* 英文文案长：两列网格，最后一颗（导入/导出）通栏。 */
 .header-actions.vertical-layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
   gap: 0.375rem;
 }
 
-.header-actions.vertical-layout .add-btn {
+.header-actions.vertical-layout .header-action {
   width: 100%;
+  margin-left: 0;
 }
 
-.header-actions.vertical-layout .add-btn:last-child {
+.header-actions.vertical-layout .header-action:last-child {
   grid-column: 1 / -1;
-}
-
-.search-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 2.5rem;
-  padding: 0 0.75rem;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  flex: 1;
-  max-width: 400px;
-  min-width: 200px;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.search-wrapper:focus-within {
-  border-color: var(--primary);
-  box-shadow: var(--ring);
-}
-
-.search-icon {
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.search-input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  font-size: 0.875rem;
-  color: var(--text);
-  outline: none;
-  min-width: 0;
-}
-
-.search-input::placeholder {
-  color: var(--text-secondary);
-}
-
-.clear-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  background: var(--surface-muted);
-  border: none;
-  border-radius: 50%;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
-  flex-shrink: 0;
-}
-
-.clear-btn:hover {
-  background: var(--border);
-  color: var(--text);
-}
-
-.add-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  height: 2.5rem;
-  padding: 0 0.875rem;
-  min-width: 0;
-  background: var(--primary);
-  color: white;
-  border: 1px solid var(--primary);
-  border-radius: var(--radius-sm);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.1;
-  cursor: pointer;
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
-  white-space: nowrap;
-}
-
-.add-btn :deep(svg) {
-  flex-shrink: 0;
-}
-
-@media (max-width: 640px) {
-  .header-toolbar {
-    align-items: stretch;
-  }
-
-  .header-actions {
-    width: 100%;
-  }
-
-  .add-btn {
-    flex: 1 1 calc(33.333% - 0.25rem);
-    padding-inline: 0.625rem;
-  }
-}
-
-.add-btn.secondary {
-  background: var(--card-bg);
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.add-btn:active {
-  opacity: 0.8;
-  transform: scale(0.98);
 }
 </style>

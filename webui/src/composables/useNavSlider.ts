@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Seyud
 // Device Faker: https://github.com/Seyud/device_faker
 
-import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 
 /**
  * 底部导航「悬浮滑块」拖动切页。
@@ -220,14 +220,35 @@ export function useNavSlider(opts: NavSliderOptions) {
     return window.performance.now() < suppressClickUntil
   }
 
-  onMounted(() => {
-    measure()
-    if (typeof window.ResizeObserver === 'function' && opts.navRef.value) {
+  function attachObserver(nav: HTMLElement | null) {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    if (nav && typeof window.ResizeObserver === 'function') {
       resizeObserver = new window.ResizeObserver(() => measure())
-      resizeObserver.observe(opts.navRef.value)
+      resizeObserver.observe(nav)
     }
+    measure()
+  }
+
+  onMounted(() => {
     window.addEventListener('resize', measure, { passive: true })
+    attachObserver(opts.navRef.value)
   })
+
+  // 底栏形态按设置动态切换：导航节点晚于 App 挂载出现时也要补上测量与监听
+  watch(
+    opts.navRef,
+    (nav) => {
+      if (!nav) {
+        resizeObserver?.disconnect()
+        resizeObserver = null
+        reset()
+        return
+      }
+      attachObserver(nav)
+    },
+    { flush: 'post' }
+  )
 
   onBeforeUnmount(() => {
     resizeObserver?.disconnect()

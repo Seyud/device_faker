@@ -74,28 +74,6 @@
   --ring: 0 0 0 3px rgba(56, 189, 248, 0.4);
 
   /* Element Plus 深色模式变量覆盖 */
-  --el-bg-color: #1e293b;
-  --el-bg-color-page: #0f172a;
-  --el-bg-color-overlay: #1e293b;
-  --el-text-color-primary: #f3f4f6;
-  --el-text-color-regular: #94a3b8;
-  --el-text-color-secondary: #64748b;
-  --el-text-color-placeholder: #475569;
-  --el-border-color: #334155;
-  --el-border-color-light: #334155;
-  --el-border-color-lighter: #1e293b;
-  --el-border-color-extra-light: #1e293b;
-  --el-fill-color: #334155;
-  --el-fill-color-light: #1e293b;
-  --el-fill-color-lighter: #1e293b;
-  --el-fill-color-extra-light: #0f172a;
-  --el-fill-color-blank: #1e293b;
-  --el-color-primary: #0ea5e9;
-  --el-color-success: #22c55e;
-  --el-color-warning: #f59e0b;
-  --el-color-danger: #ef4444;
-  --el-color-error: #ef4444;
-  --el-color-info: #64748b;
 }
 
 * {
@@ -134,36 +112,22 @@ body {
   scrollbar-gutter: stable;
 }
 
-/* 毛玻璃效果：只用于浮层（底栏、状态卡、设置卡、弹窗容器）。
- * 滚动列表里的卡片一律用 .surface-card —— backdrop-filter 在滚动中逐帧
- * 高斯模糊必然掉帧，列表必须走不透明背景。 */
-.glass-effect {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: var(--shadow-md);
-  box-sizing: border-box;
-  width: 100%;
-  position: relative;
-  transition:
-    background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.dark .glass-effect {
-  background: rgba(30, 41, 59, 0.85);
-  border: 1px solid rgba(51, 65, 85, 0.5);
-  box-shadow: var(--shadow-md);
-  backdrop-filter: blur(12px) saturate(140%);
-}
-
 /* 键盘可达性：按钮与自绘可点击元素共用一个焦点环（鼠标/触摸不触发）。
- * 输入框不在此列 —— 它们由各自的容器（.search-wrapper / .el-input__wrapper）
- * 负责焦点反馈，否则会出现「容器 + 输入框」双层焦点环。 */
+ * 输入框不在此列 —— 它们由各自的容器负责焦点反馈，否则会出现「容器 + 输入框」双层焦点环。 */
 :where(a, button, [tabindex]):focus-visible {
   outline: none;
   box-shadow: var(--ring);
+}
+
+/* Chrome 83 不认 :focus-visible（86+），上面那条整条被丢弃，Android WebView 会回退到
+ * 默认的橙色焦点框（点一下底栏/行就出现）。miuix 组件自己用 ::after 表达按下与聚焦态，
+ * 这里只把它们的默认轮廓去掉。 */
+.m-navigation-bar__item:focus,
+.m-basic-component--clickable:focus,
+.m-button:focus,
+.m-icon-button:focus,
+.m-dropdown-preference:focus {
+  outline: none;
 }
 
 /* 强制主题切换时的样式重绘 */
@@ -200,401 +164,63 @@ body {
   height: 0px;
 }
 
-/* 动画 */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* miuix 页面节奏（照 meta-hybrid_mount 的 theme.css）：
+   卡片自带 12px 内缩与 12px 间距，页面不要再加横向 padding 或 flex gap，否则每个沟槽会翻倍到 24px。
+   分组标题用 MiuixSmallTitle，它自带 8px 纵向内边距，不需要额外 margin。 */
+.page {
+  padding: 12px 0 0;
 }
 
-.fade-in {
-  animation: fadeIn 0.3s ease-out;
+.card {
+  margin: 0 12px 12px;
 }
 
-/* Element Plus loading 遮罩样式修复 - 只显示转圈，不显示遮罩 */
-.el-loading-mask {
-  background-color: transparent !important;
-  pointer-events: none !important;
+.card-row {
+  display: flex;
+  gap: 12px;
+  margin: 0 12px 12px;
 }
 
-.el-loading-spinner {
-  pointer-events: none !important;
-  margin-top: 2rem;
+.grow {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.el-loading-spinner .circular {
-  width: 42px;
-  height: 42px;
-  color: var(--primary) !important;
+/* 列表网格：网格里的卡片不再带 .card 的外边距（会和 gap 叠加成 24px），
+   两侧内缩与沟槽统一由容器给 12px —— 与单卡页面的 .card 节奏一致。 */
+.card-grid {
+  display: grid;
+  box-sizing: border-box;
+  padding: 0 12px;
+  gap: 12px;
 }
 
-.el-loading-spinner .path {
-  stroke: var(--primary) !important;
-  stroke-width: 3;
+.card-grid > .card {
+  margin: 0;
 }
-
-/* 确保 dialog overlay 关闭后完全移除 */
-.el-overlay {
-  pointer-events: auto;
-  z-index: 2000 !important;
-  backdrop-filter: blur(8px) saturate(120%) !important;
-  background-color: rgba(0, 0, 0, 0.35) !important;
-}
-
-.el-overlay.is-message-box {
-  pointer-events: auto;
-  z-index: 3000 !important;
-  backdrop-filter: blur(12px) saturate(130%) !important;
-  background-color: rgba(0, 0, 0, 0.45) !important;
-}
-
-/* 深色模式下的遮罩层 */
-.dark .el-overlay.is-message-box {
-  backdrop-filter: blur(12px) saturate(130%) !important;
-  background-color: rgba(0, 0, 0, 0.6) !important;
-}
-
-/* 确保底部导航栏始终可点击，但要低于Dialog */
-.bottom-nav {
-  pointer-events: auto !important;
-  z-index: 100 !important;
-}
-
-.bottom-nav .nav-item {
-  pointer-events: auto !important;
-}
-
-/* Element Plus 深色模式组件样式增强 */
-.dark .el-dialog {
-  --el-dialog-bg-color: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color);
-}
-
-.el-dialog {
-  border-radius: 20px !important;
-  overflow: hidden !important;
-}
-
-.dark .el-input__wrapper {
-  background-color: var(--el-fill-color-blank) !important;
-  box-shadow: 0 0 0 1px var(--el-border-color) inset !important;
-}
-
-.dark .el-input__wrapper:hover {
-  box-shadow: 0 0 0 1px var(--el-border-color-light) inset !important;
-}
-
-.dark .el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 1px var(--el-color-primary) inset !important;
-}
-
-.dark .el-textarea__inner {
-  background-color: var(--el-fill-color-blank) !important;
-  border-color: var(--el-border-color) !important;
-  color: var(--el-text-color-primary) !important;
-}
-
-.dark .el-textarea__inner:hover {
-  border-color: var(--el-border-color-light) !important;
-}
-
-.dark .el-textarea__inner:focus {
-  border-color: var(--el-color-primary) !important;
-}
-
-.dark .el-select .el-input__wrapper {
-  background-color: var(--el-fill-color-blank) !important;
-}
-
-.dark .el-autocomplete-suggestion {
-  background-color: var(--el-bg-color-overlay) !important;
-  border-color: var(--el-border-color) !important;
-}
-
-.dark .el-autocomplete-suggestion li {
-  color: var(--el-text-color-primary) !important;
-}
-
-.dark .el-autocomplete-suggestion li:hover {
-  background-color: var(--el-fill-color) !important;
-}
-
-.dark .el-select-dropdown {
-  background-color: var(--el-bg-color-overlay) !important;
-  border-color: var(--el-border-color) !important;
-}
-
-.dark .el-select-dropdown__item {
-  color: var(--el-text-color-primary) !important;
-}
-
-.dark .el-select-dropdown__item:hover {
-  background-color: var(--el-fill-color) !important;
-}
-
-.dark .el-radio-group {
-  color: var(--el-text-color-primary) !important;
-}
-
-.dark .el-form-item__label {
-  color: var(--el-text-color-primary) !important;
-}
-
-/* 确保对话框和其他弹出层在底栏上方 */
 
 /* 删除确认框样式 */
 .delete-confirm-box {
   z-index: 3001 !important;
 }
 
-.delete-confirm-box.el-message-box {
-  backdrop-filter: blur(20px);
-}
-
 /* MessageBox 居中显示：overlay 用 flex 居中，wrapper 静态化，盒子自身去掉偏移 */
-.el-overlay.is-message-box {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 0 !important;
-}
-
-.el-overlay.is-message-box > div.el-message-box__wrapper {
-  position: static !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 100% !important;
-  height: 100% !important;
-  margin: 0 auto !important;
-  padding: 1rem !important;
-}
-
-.el-message-box {
-  position: relative !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: auto !important;
-  transform: none !important;
-  margin: 0 auto !important;
-  max-width: 420px !important;
-  width: 90% !important;
-  min-width: 280px !important;
-  border-radius: 12px !important;
-  box-shadow: var(--shadow-lg) !important;
-  text-align: left !important;
-}
-
-.el-message-box__container {
-  text-align: left !important;
-}
 
 /* MessageBox 头部优化 */
-.el-message-box__header {
-  padding: 1.25rem 1.5rem 0.75rem !important;
-  position: relative !important;
-}
 
 /* 关闭按钮位置修复 */
-.el-message-box__headerbtn {
-  position: absolute !important;
-  top: 1.25rem !important;
-  right: 1.25rem !important;
-  width: 32px !important;
-  height: 32px !important;
-  padding: 0 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  border-radius: 6px !important;
-  transition: all 0.2s ease !important;
-}
-
-.el-message-box__headerbtn:hover {
-  background-color: rgba(0, 0, 0, 0.05) !important;
-}
-
-.dark .el-message-box__headerbtn:hover {
-  background-color: rgba(255, 255, 255, 0.1) !important;
-}
-
-.el-message-box__close {
-  font-size: 18px !important;
-  color: var(--el-text-color-secondary) !important;
-}
 
 /* MessageBox 按钮样式优化 */
-.el-message-box__btns {
-  display: flex !important;
-  gap: 0.75rem !important;
-  padding: 1rem 1.5rem !important;
-}
-
-.el-message-box__btns .el-button {
-  flex: 1 !important;
-  margin: 0 !important;
-  padding: 0.75rem 1rem !important;
-  border-radius: 8px !important;
-  font-size: 0.9375rem !important;
-  font-weight: 500 !important;
-}
 
 /* 危险操作按钮（删除按钮）样式 */
-.el-message-box__btns .el-button--primary {
-  background-color: #ef4444 !important;
-  border-color: #ef4444 !important;
-  color: white !important;
-}
-
-.el-message-box__btns .el-button--primary:hover {
-  background-color: #dc2626 !important;
-  border-color: #dc2626 !important;
-}
-
-.el-message-box__btns .el-button--primary:active {
-  background-color: #b91c1c !important;
-  border-color: #b91c1c !important;
-}
 
 /* MessageBox 内容区域优化 */
-.el-message-box__content {
-  padding: 1.5rem !important;
-  font-size: 0.9375rem !important;
-  line-height: 1.6 !important;
-}
-
-.el-message-box__header {
-  padding: 1.25rem 1.5rem 0.75rem !important;
-}
-
-.el-message-box__title {
-  font-size: 1.125rem !important;
-  font-weight: 600 !important;
-}
 
 /* 深色模式下的 MessageBox 样式增强 */
-.dark .el-message-box {
-  background-color: var(--el-bg-color-overlay) !important;
-  border: 1px solid var(--el-border-color) !important;
-  box-shadow: var(--shadow-lg) !important;
-}
-
-.dark .el-message-box__header {
-  border-bottom: 1px solid var(--el-border-color) !important;
-}
-
-.dark .el-message-box__title {
-  color: var(--el-text-color-primary) !important;
-}
-
-.dark .el-message-box__content {
-  color: var(--el-text-color-primary) !important;
-}
 
 /* El Collapse 样式 - 在 dialog 内使用时覆盖 */
-.template-dialog .el-collapse,
-.app-config-dialog .el-collapse {
-  border: none;
-  background: transparent;
-  margin-bottom: 16px;
-}
-
-.template-dialog .el-collapse-item,
-.app-config-dialog .el-collapse-item {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  margin-bottom: 8px;
-  overflow: hidden;
-}
-
-.template-dialog .el-collapse-item:last-child,
-.app-config-dialog .el-collapse-item:last-child {
-  margin-bottom: 0;
-}
-
-.template-dialog .el-collapse-item__header,
-.app-config-dialog .el-collapse-item__header {
-  height: auto;
-  min-height: 44px;
-  padding: 12px 16px;
-  line-height: 1.5;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: var(--background);
-  border: none;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.template-dialog .el-collapse-item__header:hover,
-.app-config-dialog .el-collapse-item__header:hover {
-  background: var(--hover);
-}
-
-.template-dialog .el-collapse-item__header.is-active,
-.app-config-dialog .el-collapse-item__header.is-active {
-  background: var(--primary-color-light, rgba(14, 165, 233, 0.08));
-  border-bottom: 1px solid var(--border);
-}
-
-.template-dialog .el-collapse-item__wrap,
-.app-config-dialog .el-collapse-item__wrap {
-  background: var(--card-bg);
-  border: none;
-}
-
-.template-dialog .el-collapse-item__content,
-.app-config-dialog .el-collapse-item__content {
-  padding: 16px;
-  background: var(--card-bg);
-}
-
-.template-dialog .el-collapse-item__arrow,
-.app-config-dialog .el-collapse-item__arrow {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-right: 8px;
-}
-
-.template-dialog .el-collapse-item__arrow.is-active,
-.app-config-dialog .el-collapse-item__arrow.is-active {
-  transform: rotate(90deg);
-}
 
 /* 深色模式 */
-.dark .template-dialog .el-collapse-item__header,
-.dark .app-config-dialog .el-collapse-item__header {
-  background: var(--el-bg-color-overlay);
-  color: var(--el-text-color-primary);
-}
-
-.dark .template-dialog .el-collapse-item__header:hover,
-.dark .app-config-dialog .el-collapse-item__header:hover {
-  background: var(--el-fill-color);
-}
-
-.dark .template-dialog .el-collapse-item__header.is-active,
-.dark .app-config-dialog .el-collapse-item__header.is-active {
-  background: var(--primary-color-light);
-}
-
-.dark .template-dialog .el-collapse-item__content,
-.dark .app-config-dialog .el-collapse-item__content {
-  background: var(--el-bg-color-overlay);
-}
-
-.dark .template-dialog .el-collapse-item__arrow,
-.dark .app-config-dialog .el-collapse-item__arrow {
-  color: var(--el-text-color-secondary);
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * 宽屏适配（平板 / 折叠屏展开态 / 手机横屏 / 桌面窗口 / DeX）
@@ -606,100 +232,13 @@ body {
  * 视口宽度，syncPageStageWidth 量到的宽度不变。
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-/*
- * 弹窗布局（真机实测 2026-11-24）：下面这些规则以前写在各组件的 scoped 样式里
- * （`.app-config-dialog :deep(.el-dialog)` 之类），但 el-dialog 把 class 落在
- * `.el-dialog` 自身、且该元素**不带 data-v 作用域属性**，`:deep(.el-dialog)`
- * 要求「.el-dialog 是 .el-dialog 的后代」永远不成立 ⇒ 全部是死代码。
- * 结果：弹窗走 EP 默认的 block + margin 15vh，长表单整窗溢出屏幕（平板横屏
- * 尤其明显），标题/底部按钮跟着一起滚走。这里在全局补上：
- *   1. 限宽（90% 宽在平板上等于一张一米宽的表单）；
- *   2. 高度不超视口，内容在 __body 内滚动，标题栏与底部按钮常驻。
- * 遮罩层用 flex 居中，因为 max-height 已兜住高度，不会出现「顶部滚不到」。
- */
-.el-dialog {
-  max-width: var(--dialog-max-width);
-  /* 视口高度减去上下留白与安全区，长表单不会顶到状态栏/手势条 */
-  max-height: calc(
-    100dvh - 3rem - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px)
-  );
-  display: flex;
-  flex-direction: column;
-  margin: 0 !important;
-}
-
-.el-overlay-dialog {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(1.5rem + var(--safe-area-inset-top, 0px)) 1rem
-    calc(1.5rem + var(--safe-area-inset-bottom, 0px));
-  overflow: auto;
-}
-
-.el-dialog__header,
-.el-dialog__footer {
-  flex: 0 0 auto;
-}
-
-.el-dialog__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-/*
- * 表单双列：视口够宽（≥900px）时字段两列排布。
- * 只作用于两种长表单弹窗（应用配置 / 模板编辑，SettingsPage 的转换结果弹窗
- * 复用 .template-dialog 类），其它短弹窗不受影响。
- * 整行元素用 .form-block / .form-item-wide 铺满两列；「manufacturer + brand」
- * 的 flex 外壳由 DeviceFakerFormFields 自己 display:contents 拆掉。
- */
-@media (min-width: 900px) {
-  .app-config-dialog .el-form,
-  .template-dialog .el-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 1rem;
-  }
-
-  .app-config-dialog .form-block,
-  .template-dialog .form-block,
-  .app-config-dialog .form-item-wide,
-  .template-dialog .form-item-wide {
-    grid-column: 1 / -1;
-  }
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════
  * 共享视觉基元
  *
- * 页面里出现频率最高的三种「表面」和两种「徽标」抽到这里，各页面不再各写一套
- * 阴影/圆角/配色：
- *   .surface-card   不透明卡片（列表项、次级面板）—— 滚动容器内禁止毛玻璃
- *   .icon-chip      方形图标底块（列表项 / 设置项 / 状态项共用）
+ * 卡片表面统一走 miuix 的 MiuixCard / MiuixSurface，这里只留 miuix 没有对应物的两种：
  *   .empty-state    列表/网格的空态（图标 + 主文案 + 提示）
  *   .badge          语义徽标（success / info / muted / danger）
  * ═══════════════════════════════════════════════════════════════════════════ */
-
-.surface-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-}
-
-.icon-chip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  color: var(--primary);
-}
 
 .badge {
   display: inline-flex;
@@ -787,11 +326,137 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
 
-  .fade-in,
-  .nav-item:active,
-  .status-item.clickable:active,
-  .apps-list .app-card:active {
-    transform: none !important;
-  }
+/* miuix 主题：把 miuix-vue 的 --m-* 颜色 token 映射到本项目已有的设计变量。
+   .dark 与 miuix 的 .m-theme-dark 都挂在 <html> 上，var() 在声明元素上求值，所以深色自动跟随。
+   用 :root:root 压过 miuix 自带的 :root / .m-theme-dark（与打包顺序无关）。 */
+:root:root {
+  --m-color-primary: var(--primary);
+  --m-color-on-primary: #ffffff;
+  --m-color-primary-variant: var(--primary);
+  --m-color-on-primary-variant: var(--primary-light);
+  --m-color-primary-container: var(--primary);
+  --m-color-on-primary-container: #ffffff;
+
+  --m-color-secondary: var(--surface-muted);
+  --m-color-on-secondary: var(--text);
+  --m-color-secondary-variant: var(--surface-muted);
+  --m-color-on-secondary-variant: var(--text);
+  --m-color-secondary-container: var(--surface-muted);
+  --m-color-on-secondary-container: var(--text-secondary);
+  --m-color-secondary-container-variant: var(--surface-muted);
+  --m-color-on-secondary-container-variant: var(--text-secondary);
+
+  --m-color-tertiary-container: var(--primary-color-light);
+  --m-color-on-tertiary-container: var(--primary);
+  --m-color-tertiary-container-variant: var(--primary-color-light);
+
+  --m-color-background: var(--card-bg);
+  --m-color-on-background: var(--text);
+  --m-color-on-background-variant: var(--text-secondary);
+
+  --m-color-surface: var(--background);
+  --m-color-on-surface: var(--text);
+  --m-color-surface-variant: var(--card-bg);
+  --m-color-on-surface-secondary: var(--text-secondary);
+  --m-color-on-surface-variant-summary: var(--text-secondary);
+  --m-color-on-surface-variant-actions: var(--text-secondary);
+  --m-color-surface-container: var(--card-bg);
+  --m-color-on-surface-container: var(--text);
+  --m-color-on-surface-container-variant: var(--text-secondary);
+  --m-color-surface-container-high: var(--surface-muted);
+  --m-color-on-surface-container-high: var(--text-secondary);
+  --m-color-surface-container-highest: var(--surface-muted);
+  --m-color-on-surface-container-highest: var(--text);
+
+  --m-color-outline: var(--border);
+  --m-color-divider-line: var(--border);
+  --m-color-window-dimming: rgba(15, 23, 42, 0.45);
+
+  --m-color-error: var(--danger);
+  --m-color-on-error: #ffffff;
+  --m-color-error-container: rgba(239, 68, 68, 0.12);
+  --m-color-on-error-container: var(--danger);
+
+  --m-color-disabled-primary: var(--border);
+  --m-color-disabled-on-primary: var(--text-secondary);
+  --m-color-disabled-primary-button: var(--border);
+  --m-color-disabled-on-primary-button: var(--text-secondary);
+  --m-color-disabled-secondary: var(--surface-muted);
+  --m-color-disabled-on-secondary: var(--text-secondary);
+  --m-color-disabled-secondary-variant: var(--surface-muted);
+  --m-color-disabled-on-secondary-variant: var(--text-secondary);
+  --m-color-disabled-on-surface: var(--text-secondary);
+
+  /* miuix 只带 --m-radius-md / -full，补上本项目在用的小圆角 */
+  --m-radius-sm: 0.75rem;
+  --m-radius-xs: 0.5rem;
+}
+
+/* 弹窗遮罩：恢复毛玻璃（原来各弹窗靠 overlay-class 加 blur，miuix 默认只压暗）。
+   遮罩自身的透明度改恒定 1：miuix 原本用 opacity 0→1 淡入，淡入途中毛玻璃跟着半透明，
+   底下的字会透出来闪一下；恒不透明后一开始就是完整的模糊 + 压暗，弹窗内容照常缩放/滑入。
+   退场时内容仍走 260ms 退场动画，遮罩随 AnimatePresence 一起移除。 */
+.m-dialog__backdrop {
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  backdrop-filter: blur(12px) saturate(120%);
+  background-color: var(--m-color-window-dimming);
+  padding: calc(12px + var(--safe-area-inset-top, 0px)) calc(12px + var(--safe-area-inset-right, 0px))
+    calc(12px + var(--safe-area-inset-bottom, 0px)) calc(12px + var(--safe-area-inset-left, 0px));
+  opacity: 1 !important;
+  transition:
+    background-color 0.18s ease,
+    -webkit-backdrop-filter 0.18s ease,
+    backdrop-filter 0.18s ease;
+}
+
+/* 退场：AppDialog 给正在关闭的那个遮罩打上 is-leaving。不能动 backdrop 的 opacity ——
+   弹窗内容就嵌在 backdrop 里，opacity 会把内容一起瞬间抹掉（退场动画看起来就没了）。
+   只淡出遮罩自己的压暗与模糊，内容照常播它自己的滑出/缩放退场。 */
+.m-dialog__backdrop.is-leaving {
+  background-color: transparent;
+  -webkit-backdrop-filter: blur(0px) saturate(100%);
+  backdrop-filter: blur(0px) saturate(100%);
+}
+
+/* miuix 弹窗：限宽 + 关闭按钮定位基准。
+   小屏置底形态在 miuix 里只写了 calc(100dvh - 24px)，83 不认 dvh，那条在解析期就被丢弃，
+   弹窗等于没有限高。这里补一条字面量 vh 兜底。
+   成对声明里不能带 var()：声明只要含 var()，浏览器就无法在解析期判定合法性，后置的 dvh
+   那条会先赢下层叠，等到计算值阶段 83 不认 dvh，整条属性变成无效值（max-height: none），
+   不会回退到前面的 vh —— 弹窗会顶出屏幕、标题和页签点不到。 */
+body .m-dialog__content {
+  position: relative;
+  width: min(92vw, var(--dialog-max-width, 46rem));
+  max-width: 100%;
+  /* 底部内边距交给 .dialog-footer 自己带：弹窗整体滚动时，内容会从 sticky
+     footer 下方的 padding 区域透出来，等于 footer 盖不住底部那一条。 */
+  padding-bottom: 0;
+}
+
+body .m-dialog__content--bottom {
+  max-height: calc(
+    100vh - 24px - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px)
+  );
+}
+
+/* miuix 弹窗没有 closeable，标题栏右上角自己放一个 */
+.dialog-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1;
+}
+
+/* 长表单弹窗的底部按钮：miuix 弹窗整体滚动，按钮用 sticky 留在可见处。
+   弹窗去掉了底部内边距，footer 自己带 24px，背景铺满到弹窗底边。 */
+.dialog-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 0.75rem 0 24px;
+  background: var(--m-color-background);
 }

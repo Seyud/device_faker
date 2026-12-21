@@ -5,25 +5,26 @@
 -->
 
 <template>
-  <el-dialog
+  <AppDialog
     v-model="visible"
     :title="t('status.follow.dialog_title')"
-    width="90%"
     :close-on-click-modal="false"
-    :append-to-body="true"
-    :destroy-on-close="true"
-    :z-index="2001"
-    class="follow-dialog"
-    modal-class="follow-dialog-modal"
   >
+    <MiuixIconButton class="dialog-close" @click="visible = false">
+      <X :size="18" />
+    </MiuixIconButton>
+
     <div class="follow-dialog-content">
       <div class="follow-row">
         <div class="follow-row-icon gradient-icon-2 author-icon-wrapper">
           <img
-            src="https://avatars.githubusercontent.com/u/97807424?v=4"
+            v-if="!authorAvatarFailed"
+            :src="authorAvatarCandidates[authorAvatarIndex]"
             alt="Author"
             class="author-avatar-icon"
+            @error="onAuthorAvatarError"
           />
+          <span v-else class="author-avatar-fallback" aria-hidden="true">S</span>
         </div>
         <div class="follow-row-body">
           <span class="follow-row-label">{{ t('status.follow.author') }}</span>
@@ -144,18 +145,20 @@
     </div>
 
     <!-- 原生 button 替代 el-button:避免为 footer 单个取消按钮引入 Element Plus 组件 -->
-    <template #footer>
+    <div class="dialog-footer">
       <button type="button" class="dialog-cancel-btn" @click="visible = false">
         {{ t('common.cancel') }}
       </button>
-    </template>
-  </el-dialog>
+    </div>
+  </AppDialog>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { MiuixIconButton } from 'miuix-vue'
+import AppDialog from '../shared/AppDialog.vue'
 import { siGithub, siQq, siTelegram } from 'simple-icons'
-import { Globe, MessageCircleMore } from '@lucide/vue'
+import { Globe, MessageCircleMore, X } from '@lucide/vue'
 import coolapkIcon from '../../assets/coolapk.png'
 import { useConfigStore } from '../../stores/config'
 import { useI18n } from '../../utils/i18n'
@@ -174,6 +177,23 @@ const visible = computed({
 })
 
 const moduleAuthor = computed(() => configStore.moduleAuthor)
+
+// 作者头像在线加载：gh-proxy 镜像优先（设备网络直连 GitHub 头像 CDN 时不时不通），
+// 镜像失败退回原始地址，都失败再退回首字母
+const authorAvatarCandidates = [
+  'https://gh-proxy.com/https://avatars.githubusercontent.com/u/97807424?v=4',
+  'https://avatars.githubusercontent.com/u/97807424?v=4',
+]
+const authorAvatarIndex = ref(0)
+const authorAvatarFailed = ref(false)
+
+function onAuthorAvatarError() {
+  if (authorAvatarIndex.value < authorAvatarCandidates.length - 1) {
+    authorAvatarIndex.value += 1
+  } else {
+    authorAvatarFailed.value = true
+  }
+}
 
 const qqGroupUrl =
   'https://qun.qq.com/universal-share/share?ac=1&authKey=ls4nlfcsF%2Bxp5SPnVsXRgpbeV1axPZb%2FmJCMXms6ZCHjgAwvOyl1LV%2BDNVL1btgL&busi_data=eyJncm91cENvZGUiOiI4NTQxODgyNTIiLCJ0b2tlbiI6IlE1WVVyZTZxUXVjZUtGUUxWSGFmbzkvMEd3UWNRSiszdklTZDhHejU0RDRyT0lWRTFqS3d4UGJSM1ltaXpkS3MiLCJ1aW4iOiIxMTA1NzgzMDMzIn0%3D&data=IbvhTKt9HwCSsCsl_610-rQ8p6H2NgLmxhEKkMcn-BMWPb86jygWBZJfWLQGm7J8LwpVV2yhPafxTMXYGkjRVA&svctype=4&tempid=h5_group_info'
@@ -329,6 +349,19 @@ function openAuthorLink(platform: string) {
   display: block;
 }
 
+.author-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  background: var(--m-color-primary-container);
+  color: var(--m-color-on-primary-container);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
 .follow-row-body {
   display: flex;
   flex-direction: column;
@@ -446,41 +479,6 @@ function openAuthorLink(platform: string) {
 
   .repo-link-text {
     align-items: center;
-  }
-}
-</style>
-
-<style>
-/*
- * 注意:Element Plus 会把 class="follow-dialog" 落在 .el-dialog 元素本身,
- * 因此历史遗留的后代选择器 `.follow-dialog .el-dialog` 实际匹配不到,
- * 玻璃底样式从未生效(弹窗一直是 EP 默认不透明底,与其它弹窗一致)。
- * 这里保留原始选择器形态以维持既有外观;若要启用毛玻璃需改用
- * `.follow-dialog.el-dialog` 并同步统一所有弹窗,属视觉改版范畴。
- */
-.follow-dialog .el-dialog {
-  background: rgba(255, 255, 255, 0.15) !important;
-  backdrop-filter: blur(40px) saturate(150%) brightness(1.1);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-}
-
-.follow-dialog-modal {
-  backdrop-filter: blur(12px) saturate(120%) !important;
-  background-color: rgba(0, 0, 0, 0.25) !important;
-}
-
-@media (prefers-color-scheme: dark) {
-  .follow-dialog .el-dialog {
-    background: rgba(20, 20, 20, 0.6) !important;
-    backdrop-filter: blur(40px) saturate(150%) brightness(0.9);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  }
-
-  .follow-dialog-modal {
-    backdrop-filter: blur(12px) saturate(120%) !important;
-    background-color: rgba(0, 0, 0, 0.4) !important;
   }
 }
 </style>

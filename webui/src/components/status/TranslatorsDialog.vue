@@ -5,22 +5,29 @@
 -->
 
 <template>
-  <el-dialog
+  <AppDialog
     v-model="visible"
     :title="t('status.translators.dialog_title')"
-    width="90%"
     :close-on-click-modal="false"
-    :append-to-body="true"
-    :destroy-on-close="true"
-    :z-index="2001"
-    class="translators-dialog"
-    modal-class="translators-dialog-modal"
   >
+    <MiuixIconButton class="dialog-close" @click="visible = false">
+      <X :size="18" />
+    </MiuixIconButton>
+
     <div class="translators-dialog-content">
       <div class="translators-grid">
         <div v-for="(translator, locale) in translators" :key="locale" class="translator-card">
           <div class="translator-avatar">
-            <img :src="translator.pp_url" :alt="translator.full_name" class="avatar-image" />
+            <img
+              v-if="!failedAvatars[locale]"
+              :src="translator.pp_url"
+              :alt="translator.full_name"
+              class="avatar-image"
+              @error="failedAvatars[locale] = true"
+            />
+            <span v-else class="avatar-fallback" aria-hidden="true">{{
+              translator.full_name.slice(0, 1).toUpperCase()
+            }}</span>
           </div>
 
           <div class="language-field">
@@ -74,17 +81,20 @@
     </div>
 
     <!-- 原生 button 替代 el-button:避免为 footer 单个取消按钮引入 Element Plus 组件 -->
-    <template #footer>
+    <div class="dialog-footer">
       <button type="button" class="dialog-cancel-btn" @click="visible = false">
         {{ t('common.cancel') }}
       </button>
-    </template>
-  </el-dialog>
+    </div>
+  </AppDialog>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
+import { MiuixIconButton } from 'miuix-vue'
+import AppDialog from '../shared/AppDialog.vue'
 import { siGithub } from 'simple-icons'
+import { X } from '@lucide/vue'
 import { projectTranslators, useI18n } from '../../utils/i18n'
 import { execCommand } from '../../utils/ksu'
 
@@ -102,6 +112,9 @@ const visible = computed({
 const translators = computed(() => {
   return projectTranslators || {}
 })
+
+// 头像都是外部链接，拉不到（离线/网络不通）时退回到首字母
+const failedAvatars = reactive<Record<string, boolean>>({})
 
 function escapeShellArg(value: string) {
   return value.replace(/'/g, `'\\''`)
@@ -178,6 +191,20 @@ async function openExternalUrl(url: string, fallbackUrl: string = url) {
   border-radius: 50%;
   object-fit: cover;
   border: 2px solid var(--primary);
+}
+
+.avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: var(--m-color-primary-container);
+  color: var(--m-color-on-primary-container);
+  font-size: 2.25rem;
+  font-weight: 600;
 }
 
 .language-field {

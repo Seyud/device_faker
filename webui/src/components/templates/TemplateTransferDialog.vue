@@ -5,17 +5,11 @@
 -->
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="t('templates.transfer.title')"
-    width="90%"
-    :close-on-click-modal="false"
-    :append-to-body="true"
-    :destroy-on-close="true"
-    :z-index="2001"
-    class="template-transfer-dialog"
-    modal-class="template-transfer-dialog-modal"
-  >
+  <AppDialog v-model="visible" :title="t('templates.transfer.title')" :close-on-click-modal="false">
+    <MiuixIconButton class="dialog-close" @click="visible = false">
+      <X :size="18" />
+    </MiuixIconButton>
+
     <div class="transfer-tabs">
       <button
         v-for="tab in tabs"
@@ -34,12 +28,10 @@
           <h3>{{ t('templates.transfer.import.input_label') }}</h3>
           <p>{{ t('templates.transfer.import.input_hint') }}</p>
         </div>
-        <el-input
+        <MiuixInput
           v-model="importInput"
-          type="textarea"
-          :rows="12"
-          resize="none"
           class="code-font"
+          :single-line="false"
           :placeholder="t('templates.transfer.import.input_placeholder')"
         />
       </div>
@@ -83,16 +75,23 @@
         <div v-if="templateEntries.length === 0" class="empty-state">
           {{ t('templates.transfer.export.empty') }}
         </div>
-        <el-checkbox-group v-else v-model="selectedExportNames" class="checkbox-list">
+        <div v-else class="checkbox-list">
           <div v-for="[name, template] in templateEntries" :key="name" class="checkbox-card">
-            <el-checkbox :label="name">
-              <div class="checkbox-copy">
+            <div class="checkbox-row">
+              <MiuixCheckbox
+                :model-value="selectedExportNames.includes(name)"
+                @update:model-value="toggleExportName(name, $event)"
+              />
+              <div
+                class="checkbox-copy"
+                @click="toggleExportName(name, !selectedExportNames.includes(name))"
+              >
                 <strong>{{ name }}</strong>
                 <span>{{ template.brand || template.manufacturer || template.model || '-' }}</span>
               </div>
-            </el-checkbox>
+            </div>
           </div>
-        </el-checkbox-group>
+        </div>
       </div>
 
       <div class="panel-section preview-card">
@@ -102,13 +101,11 @@
             {{ t('templates.transfer.export.selected', { count: selectedExportNames.length }) }}
           </p>
         </div>
-        <el-input
+        <MiuixInput
           :model-value="exportContent"
-          type="textarea"
-          :rows="12"
-          resize="none"
-          readonly
           class="code-font"
+          :single-line="false"
+          readonly
           :placeholder="t('templates.transfer.export.empty_preview')"
         />
       </div>
@@ -138,7 +135,7 @@
         <div class="section-header">
           <h3>{{ t('templates.transfer.device.template_name_label') }}</h3>
         </div>
-        <el-input
+        <MiuixInput
           v-model="deviceTemplateName"
           :placeholder="t('templates.transfer.device.template_name_placeholder')"
         />
@@ -148,61 +145,60 @@
         <div class="section-header">
           <h3>{{ t('templates.transfer.device.preview_label') }}</h3>
         </div>
-        <el-input
+        <MiuixInput
           :model-value="deviceContent"
-          type="textarea"
-          :rows="12"
-          resize="none"
-          readonly
           class="code-font"
+          :single-line="false"
+          readonly
           :placeholder="t('templates.transfer.device.empty_preview')"
         />
       </div>
     </div>
 
-    <template #footer>
-      <div
-        :class="[
-          'dialog-footer',
-          {
-            'dialog-footer--device': activeTab === 'device',
-            'dialog-footer--device-en': activeTab === 'device' && locale === 'en',
-          },
-        ]"
-      >
-        <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
+    <div
+      :class="[
+        'dialog-footer',
+        {
+          'dialog-footer--device': activeTab === 'device',
+          'dialog-footer--device-en': activeTab === 'device' && locale === 'en',
+        },
+      ]"
+    >
+      <MiuixButton @click="visible = false">{{ t('common.cancel') }}</MiuixButton>
 
-        <template v-if="activeTab === 'import'">
-          <el-button type="primary" :loading="importing" @click="handleImport">
-            {{ t('templates.transfer.import.submit') }}
-          </el-button>
-        </template>
+      <template v-if="activeTab === 'import'">
+        <MiuixButton type="primary" :disabled="importing" @click="handleImport">
+          {{ t('templates.transfer.import.submit') }}
+        </MiuixButton>
+      </template>
 
-        <template v-else-if="activeTab === 'export'">
-          <el-button type="primary" :disabled="!exportContent" @click="copyExportContent">
-            {{ t('templates.transfer.export.copy') }}
-          </el-button>
-        </template>
+      <template v-else-if="activeTab === 'export'">
+        <MiuixButton type="primary" :disabled="!exportContent" @click="copyExportContent">
+          {{ t('templates.transfer.export.copy') }}
+        </MiuixButton>
+      </template>
 
-        <template v-else>
-          <el-button :disabled="!deviceContent" @click="copyDeviceContent">
-            {{ t('templates.transfer.device.copy') }}
-          </el-button>
-          <el-button type="primary" :disabled="!deviceContent" @click="saveCurrentDeviceTemplate">
-            {{ t('templates.transfer.device.save') }}
-          </el-button>
-        </template>
-      </div>
-    </template>
-  </el-dialog>
+      <template v-else>
+        <MiuixButton :disabled="!deviceContent" @click="copyDeviceContent">
+          {{ t('templates.transfer.device.copy') }}
+        </MiuixButton>
+        <MiuixButton type="primary" :disabled="!deviceContent" @click="saveCurrentDeviceTemplate">
+          {{ t('templates.transfer.device.save') }}
+        </MiuixButton>
+      </template>
+    </div>
+  </AppDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { X } from '@lucide/vue'
+import { MiuixButton, MiuixCheckbox, MiuixIconButton, MiuixInput } from 'miuix-vue'
+import AppDialog from '../shared/AppDialog.vue'
 import { toast } from 'kernelsu-alt'
 import { useConfigStore } from '../../stores/config'
 import { useI18n } from '../../utils/i18n'
-import { useLazyMessageBox } from '../../utils/elementPlus'
+import { confirmDialog } from '../../utils/dialog'
 import { execCommand } from '../../utils/ksu'
 import {
   copyTextToClipboard,
@@ -223,7 +219,6 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
 
 const configStore = useConfigStore()
 const { t, locale } = useI18n()
-const getMessageBox = useLazyMessageBox()
 
 const visible = computed({
   get: () => props.modelValue,
@@ -337,13 +332,23 @@ function formatTransferError(error: unknown) {
 }
 
 async function confirmOverwrite(message: string, title: string) {
-  const messageBox = await getMessageBox()
-  await messageBox.confirm(message, title, {
+  await confirmDialog(message, title, {
     confirmButtonText: t('common.confirm'),
     cancelButtonText: t('common.cancel'),
-    type: 'warning',
-    appendTo: 'body',
   })
+}
+
+// miuix 没有 checkbox-group：每个 checkbox 自己绑定「名字是否在选中列表里」
+function toggleExportName(name: string, checked: boolean) {
+  const current = selectedExportNames.value
+  if (checked) {
+    if (!current.includes(name)) {
+      selectedExportNames.value = [...current, name]
+    }
+    return
+  }
+
+  selectedExportNames.value = current.filter((item) => item !== name)
 }
 
 async function handleImport() {
@@ -652,11 +657,19 @@ watch(templateEntries, () => {
   border: 1px solid var(--border);
 }
 
+.checkbox-row {
+  display: flex;
+  align-items: center;
+}
+
 .checkbox-copy {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
   margin-left: 0.35rem;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
 }
 
 .checkbox-copy strong {
@@ -676,15 +689,11 @@ watch(templateEntries, () => {
   flex-wrap: wrap;
 }
 
-.dialog-footer :deep(.el-button + .el-button) {
-  margin-left: 0;
-}
-
 .dialog-footer--device {
   flex-wrap: nowrap;
 }
 
-.dialog-footer--device .el-button {
+.dialog-footer--device .m-button {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -696,32 +705,17 @@ watch(templateEntries, () => {
   justify-content: stretch;
 }
 
-.dialog-footer--device-en .el-button {
+.dialog-footer--device-en .m-button {
   flex: none;
   width: 100%;
 }
 
-.dialog-footer--device-en .el-button:last-child {
+.dialog-footer--device-en .m-button:last-child {
   grid-column: 1 / -1;
 }
 
-.code-font {
+.code-font :deep(.m-input__field) {
   font-family: monospace;
-}
-</style>
-
-<style scoped></style>
-
-<style>
-.template-transfer-dialog-modal {
-  backdrop-filter: blur(12px) saturate(120%) !important;
-  background-color: rgba(0, 0, 0, 0.25) !important;
-}
-
-@media (prefers-color-scheme: dark) {
-  .template-transfer-dialog-modal {
-    backdrop-filter: blur(12px) saturate(120%) !important;
-    background-color: rgba(0, 0, 0, 0.4) !important;
-  }
+  min-height: 14rem;
 }
 </style>

@@ -69,6 +69,27 @@
       } else {
         applyBodyBackground()
       }
+
+      // flex gap 要 Chrome 84，WebView 83 上整条声明失效。探测不到就挂上 no-flex-gap，
+      // 让构建期生成的 margin 回退生效；现代浏览器量出来是 1px，类名不会被加上。
+      const detectFlexGap = () => {
+        const probe = document.createElement('div')
+        probe.style.cssText =
+          'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden;top:0;left:0'
+        probe.appendChild(document.createElement('div'))
+        probe.appendChild(document.createElement('div'))
+        document.body.appendChild(probe)
+        if (probe.getBoundingClientRect().height !== 1) {
+          root.classList.add('no-flex-gap')
+        }
+        probe.remove()
+      }
+
+      if (document.body) {
+        detectFlexGap()
+      } else {
+        document.addEventListener('DOMContentLoaded', detectFlexGap, { once: true })
+      }
     })()
   </script>
 </head>

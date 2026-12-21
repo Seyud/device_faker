@@ -6,7 +6,7 @@
 
 <template>
   <div
-    class="apps-page"
+    class="apps-page page"
     :class="{ 'apps-page--background-loading': backgroundLoading }"
     :aria-busy="initialPageLoading || backgroundLoading ? 'true' : 'false'"
   >
@@ -28,7 +28,7 @@
     </template>
 
     <AppConfigDialog
-      v-if="configDialogVisible"
+      v-if="configDialogMounted"
       v-model="configDialogVisible"
       :app="currentApp"
       @saved="handleConfigSaved"
@@ -125,6 +125,11 @@ onUnmounted(() => {
 
 const filterType = ref<FilterType>('all')
 const configDialogVisible = ref(false)
+// 首次打开后保持挂载：关闭时立刻 v-if 卸载会把 MiuixDialog 的退场动画（AnimatePresence）一起拆掉
+const configDialogMounted = ref(false)
+watch(configDialogVisible, (visible) => {
+  if (visible) configDialogMounted.value = true
+})
 const currentApp = ref<InstalledApp | null>(null)
 
 useModalHistory(configDialogVisible, () => {
@@ -361,7 +366,7 @@ watch(
 .apps-page {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 12px;
   box-sizing: border-box;
   overflow: hidden;
 }

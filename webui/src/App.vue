@@ -6,6 +6,15 @@
 
 <template>
   <div :class="['app-container', { dark: isDark }]">
+    <MiuixTopAppBar :large="false" title="Device Faker" class="app-top-bar">
+      <template #actions>
+        <!-- 主页的 hero 卡里已经有版本号，顶栏不重复显示；其它页照旧放右上角 -->
+        <MiuixText v-if="nav.activePage.value !== 'home'" type="footnote2" class="app-version">
+          {{ nav.versionDisplay.value }}
+        </MiuixText>
+      </template>
+    </MiuixTopAppBar>
+
     <main class="main-content">
       <div
         ref="pageStageRef"
@@ -31,18 +40,12 @@
               @touchcancel="overscroll.handleTouchEnd"
             >
               <div class="page-scroll-content">
-                <header class="app-header">
-                  <h1 class="header-title">
-                    Device Faker
-                    <span class="version">{{ nav.versionDisplay.value }}</span>
-                  </h1>
-                </header>
                 <component
                   :is="page.component"
                   v-if="nav.shouldRenderPage(page.id)"
                   class="page-view"
                 />
-                <AsyncPagePlaceholder v-else />
+                <PagePlaceholder v-else />
               </div>
             </div>
           </section>
@@ -50,33 +53,49 @@
       </div>
     </main>
 
-    <nav
-      ref="bottomNavRef"
-      :class="['bottom-nav glass-effect', { 'bottom-nav--dragging': navSlider.isDragging.value }]"
-      @pointercancel="navSlider.handlePointerCancel"
-      @pointerdown="navSlider.handlePointerDown"
-      @pointermove="navSlider.handlePointerMove"
-      @pointerup="navSlider.handlePointerEnd"
-    >
-      <!-- 悬浮滑块：底栏的「当前页」指示器，同时是拖动切页的抓手 -->
-      <span class="nav-thumb" :style="navSlider.thumbStyle.value" aria-hidden="true"></span>
-      <button
-        v-for="page in nav.pages.value"
-        :key="page.id"
-        :class="['nav-item', { active: nav.activePage.value === page.id }]"
-        :aria-current="nav.activePage.value === page.id ? 'page' : undefined"
-        @pointerdown="primePage(page.id)"
-        @click.stop="handleNavClick(page.id)"
+    <div :class="['app-bottom', { 'app-bottom--docked': !settingsStore.floatingNav }]">
+      <nav
+        v-if="settingsStore.floatingNav"
+        ref="floatingNavRef"
+        :class="['floating-nav', { 'floating-nav--dragging': navSlider.isDragging.value }]"
+        @pointerdown="navSlider.handlePointerDown"
+        @pointermove="navSlider.handlePointerMove"
+        @pointerup="navSlider.handlePointerEnd"
+        @pointercancel="navSlider.handlePointerCancel"
       >
-        <component :is="page.icon" :size="24" />
-        <span class="nav-label">{{ page.label }}</span>
-      </button>
-    </nav>
+        <span class="nav-thumb" :style="navSlider.thumbStyle.value" aria-hidden="true"></span>
+        <button
+          v-for="page in nav.pages.value"
+          :key="page.id"
+          type="button"
+          :class="['nav-item', { active: nav.activePage.value === page.id }]"
+          :aria-current="nav.activePage.value === page.id ? 'page' : undefined"
+          @click="handleFloatingNavClick(page.id)"
+        >
+          <component :is="page.icon" :size="22" />
+          <span class="nav-label">{{ page.label }}</span>
+        </button>
+      </nav>
+      <MiuixNavigationBar
+        v-else
+        :model-value="nav.activePageIndex.value"
+        :items="navItems"
+        :show-divider="false"
+        @update:model-value="handleNavSelect"
+      >
+        <template #icon="{ index }">
+          <component :is="nav.pages.value[index]?.icon" :size="24" />
+        </template>
+      </MiuixNavigationBar>
+    </div>
+
+    <ConfirmDialogHost />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { MiuixNavigationBar, MiuixText, MiuixTopAppBar } from 'miuix-vue'
 import { useSettingsStore } from './stores/settings'
 import { applyThemeToDocument } from './utils/theme'
 import { usePageNavigation, PAGE_INDEX_BY_ID } from './composables/usePageNavigation'
@@ -84,28 +103,19 @@ import { usePageSwipe } from './composables/usePageSwipe'
 import { useNavSlider } from './composables/useNavSlider'
 import { useOverscrollBounce } from './composables/useOverscrollBounce'
 import { usePageHistory } from './composables/usePageHistory'
+import { PAGE_NAVIGATE_KEY } from './composables/usePageNavigate'
+import ConfirmDialogHost from './components/shared/ConfirmDialogHost.vue'
+import PagePlaceholder from './components/shared/PagePlaceholder.vue'
 import type { PageId } from './stores/navigation'
 
 type ResizeObserverInstance = InstanceType<typeof window.ResizeObserver>
-
-const AsyncPagePlaceholder = defineComponent({
-  name: 'AsyncPagePlaceholder',
-  setup() {
-    return () =>
-      h('div', { class: 'page-placeholder glass-effect' }, [
-        h('div', { class: 'page-placeholder__line page-placeholder__line--title' }),
-        h('div', { class: 'page-placeholder__line' }),
-        h('div', { class: 'page-placeholder__line page-placeholder__line--short' }),
-      ])
-  },
-})
 
 let pageStageResizeObserver: ResizeObserverInstance | null = null
 let mediaQuery: ReturnType<typeof window.matchMedia> | null = null
 let mediaQueryListener: ((event: { matches: boolean }) => void) | null = null
 
 const pageStageRef = ref<HTMLElement | null>(null)
-const bottomNavRef = ref<HTMLElement | null>(null)
+const floatingNavRef = ref<HTMLElement | null>(null)
 const settingsStore = useSettingsStore()
 const systemPrefersDark = ref(window.matchMedia('(prefers-color-scheme: dark)').matches)
 
@@ -122,6 +132,9 @@ const nav = usePageNavigation({
 })
 history.bindSetActivePage(nav.setActivePage)
 
+// 页面内的可点卡片（如主页统计块）与底栏/滑页共用同一套切换逻辑
+provide(PAGE_NAVIGATE_KEY, (pageId: PageId) => nav.handlePageChange(pageId))
+
 const swipe = usePageSwipe({
   activePage: nav.activePage,
   pageStageWidth: nav.pageStageWidth,
@@ -132,13 +145,8 @@ const swipe = usePageSwipe({
 
 const overscroll = useOverscrollBounce()
 
-/*
- * 悬浮底栏滑块：按住横向拖动切页。拖动中把页面轨道按进度实时推过去
- * （swipe.previewTo），松手交给 nav.handlePageChange 做吸附 + 历史入栈；
- * 落点即当前页时只让它回弹。
- */
 const navSlider = useNavSlider({
-  navRef: bottomNavRef,
+  navRef: floatingNavRef,
   activeIndex: nav.activePageIndex,
   itemCount: computed(() => nav.pages.value.length),
   // 滑块往右滑 = 选中靠后的页 = 页面内容向左移动，所以进度取负
@@ -158,15 +166,19 @@ const navSlider = useNavSlider({
   },
 })
 
-function handleNavClick(pageId: PageId) {
-  // 拖动尾巴的 click 丢掉，否则会把刚吸附到的页又拉回抬手处的 tab
-  if (navSlider.shouldSuppressClick()) return
-  nav.handlePageChange(pageId)
+const navItems = computed(() => nav.pages.value.map((page) => ({ label: page.label })))
+
+function handleNavSelect(index: number) {
+  const page = nav.pages.value[index]
+  if (!page || page.id === nav.activePage.value) return
+  nav.handlePageChange(page.id as PageId)
 }
 
-function primePage(pageId: PageId) {
-  if (pageId === 'home') return
-  nav.primeNeighborPages(PAGE_INDEX_BY_ID[pageId])
+function handleFloatingNavClick(pageId: PageId) {
+  // 拖动尾巴的 click 丢掉，否则会把刚吸附到的页又拉回抬手处的 tab
+  if (navSlider.shouldSuppressClick()) return
+  if (pageId === nav.activePage.value) return
+  nav.handlePageChange(pageId)
 }
 
 // Theme
@@ -219,63 +231,28 @@ onUnmounted(() => {
 <style scoped>
 .app-container {
   display: flex;
+  flex-direction: column;
   height: 100vh;
   height: 100dvh;
   min-height: 0;
   background: var(--background);
-  padding: 0 var(--safe-area-inset-right) var(--safe-area-inset-bottom) var(--safe-area-inset-left);
+  padding: 0 var(--safe-area-inset-right) 0 var(--safe-area-inset-left);
 }
 
-.app-header {
-  padding-top: calc(var(--safe-area-inset-top) + 1rem);
-  padding-left: 1rem;
+/* 安全区放根节点上：miuix 的 actions/nav 是 position:absolute top:0，
+   只给 __row 加 padding-top 的话它们会停在状态栏里被系统图标盖住。 */
+.app-top-bar {
+  flex: none;
+  padding-top: var(--safe-area-inset-top, 0px);
+}
+
+.app-top-bar :deep(.m-top-app-bar__row) {
+  flex: none;
+}
+
+.app-version {
   padding-right: 1rem;
-  padding-bottom: 1rem;
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-  margin-bottom: 0.75rem;
-  box-shadow: var(--shadow-md);
-  position: relative;
-  overflow: hidden;
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--border);
-}
-
-.app-header::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-end) 100%);
-  opacity: 0.06;
-  z-index: 0;
-}
-
-.header-title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-end) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  line-height: 1;
-  position: relative;
-  z-index: 1;
-}
-
-.version {
-  font-size: 0.75rem;
-  font-weight: 500;
-  /* 标题是渐变文字，胶囊要自带实底，否则会跟着透明 */
-  -webkit-text-fill-color: var(--text-secondary);
-  color: var(--text-secondary);
-  line-height: 1;
-  padding: 0.25rem 0.5rem;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  font-variant-numeric: tabular-nums;
+  color: var(--m-color-on-surface-variant-summary);
 }
 
 .main-content {
@@ -314,7 +291,6 @@ onUnmounted(() => {
   min-width: 0;
   min-height: 0;
   height: 100%;
-  padding: 0 1rem;
 }
 
 .page-scroll {
@@ -322,7 +298,9 @@ onUnmounted(() => {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-bottom: 5.5rem;
+  /* 底栏（普通/悬浮）都是 fixed 浮层：内容铺到屏幕底、从底栏后面滚过（沉浸），
+     滚动区留出底栏高度 + 底部安全区 */
+  padding-bottom: calc(5.75rem + var(--safe-area-inset-bottom, 0px));
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: none;
   overflow-anchor: none;
@@ -341,85 +319,74 @@ onUnmounted(() => {
   width: 100%;
 }
 
-.page-placeholder {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-  padding: 1.5rem;
-  border-radius: var(--radius-lg);
-  min-height: 14rem;
+.app-bottom {
+  flex: none;
+  z-index: 10;
 }
 
-.page-placeholder__line {
-  height: 0.95rem;
-  width: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--border) 25%, var(--card-bg) 50%, var(--border) 75%);
-  background-size: 200% 100%;
-  animation: page-placeholder-shimmer 1.3s linear infinite;
-  opacity: 0.75;
-}
-
-.page-placeholder__line--title {
-  width: 42%;
-  height: 1.2rem;
-}
-
-.page-placeholder__line--short {
-  width: 65%;
-}
-
-@keyframes page-placeholder-shimmer {
-  from {
-    background-position: -200% 0;
-  }
-
-  to {
-    background-position: 200% 0;
-  }
-}
-
-.bottom-nav {
-  /* 纵向内边距抽成变量：滑块（.nav-thumb）的上下 inset 要和它对齐 */
-  --nav-pad-y: 0.625rem;
-  display: flex;
-  justify-content: space-around;
-  align-items: center;
-  padding: var(--nav-pad-y) 0;
-  /* 横向拖动留给指针手势（滑块切页），纵向仍允许系统滚动/手势 */
-  touch-action: pan-y;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  box-shadow: 0 -4px 16px var(--shadow);
+/* 普通底栏：固定在底部，毛玻璃背景，内容从底下滚过；底部安全区由它自己垫 */
+.app-bottom--docked {
   position: fixed;
-  bottom: 0;
   left: 0;
   right: 0;
-  z-index: 100;
-  pointer-events: auto;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid rgba(255, 255, 255, 0.5);
+  bottom: 0;
+  z-index: 15;
+  padding-bottom: var(--safe-area-inset-bottom, 0px);
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 -8px 24px var(--shadow);
 }
 
-.dark .bottom-nav {
-  background: rgba(30, 41, 59, 0.85);
-  backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid rgba(51, 65, 85, 0.5);
+.dark .app-bottom--docked {
+  background: rgba(30, 41, 59, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(148, 163, 184, 0.16),
+    0 -8px 24px var(--shadow);
 }
 
-/*
- * 悬浮滑块：既是「当前页」指示器，也是拖动切页的抓手。
- * 位置/宽度由 useNavSlider 按真实 tab 的 offset 算好写进行内样式，
- * 这里只负责外观与过渡；静止时带过渡，拖动时去掉过渡跟手。
- */
-.nav-thumb {
+.app-bottom--docked :deep(.m-navigation-bar) {
+  background: transparent;
+}
+
+.floating-nav {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-area-inset-bottom, 0px) + 12px);
+  transform: translateX(-50%);
+  width: min(calc(100vw - 32px), 24rem);
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    0 8px 24px var(--shadow),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+  touch-action: pan-y;
+  z-index: 20;
+}
+
+.dark .floating-nav {
+  background: rgba(30, 41, 59, 0.78);
+  box-shadow:
+    0 8px 24px var(--shadow),
+    inset 0 0 0 1px rgba(148, 163, 184, 0.18);
+}
+
+.floating-nav .nav-thumb {
   position: absolute;
-  top: var(--nav-pad-y);
-  bottom: var(--nav-pad-y);
+  top: 6px;
+  bottom: 6px;
   left: 0;
   z-index: 0;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--primary-soft) 0%, var(--accent-soft) 100%);
+  border-radius: 999px;
+  background: var(--primary-soft);
   box-shadow: inset 0 0 0 1px var(--primary-soft-strong);
   pointer-events: none;
   will-change: transform;
@@ -428,91 +395,51 @@ onUnmounted(() => {
     width 0.2s ease;
 }
 
-.bottom-nav--dragging .nav-thumb {
+.floating-nav--dragging .nav-thumb {
   transition: none;
 }
 
-/* 拖动中不要保留起手 tab 的按压反馈（高亮由滑块负责） */
-.bottom-nav--dragging .nav-item:active {
-  background: transparent;
-  transform: none;
-}
-
-.nav-item {
+.floating-nav .nav-item {
   position: relative;
   z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.5rem 1rem;
+  justify-content: center;
+  padding: 0.4rem 0;
   background: transparent;
   border: none;
+  border-radius: 999px;
   color: var(--text-secondary);
-  transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    transform 0.2s ease;
-  border-radius: var(--radius-md);
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
-  cursor: pointer;
-  touch-action: manipulation;
+  transition: color 0.2s ease;
 }
 
-.nav-item:active {
-  background: linear-gradient(135deg, var(--primary-soft) 0%, var(--accent-soft) 100%);
-  transform: scale(0.95);
-}
-
-.nav-item.active {
-  /* 高亮底由 .nav-thumb 负责，这里只改配色，避免出现两个指示器 */
-  background: transparent;
+.floating-nav .nav-item.active {
   color: var(--primary);
 }
 
-.nav-item.active svg {
-  filter: drop-shadow(0 0 8px var(--primary-soft-strong));
+.floating-nav .nav-item:active {
+  opacity: 0.8;
 }
 
-.nav-label {
-  font-size: 0.75rem;
+.floating-nav--dragging .nav-item:active {
+  opacity: 1;
+}
+
+.floating-nav .nav-label {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.7rem;
   font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
-/*
- * 宽屏底部导航：满宽 + space-around 会把 4 个 tab 摊到 1280dp 的两端，
- * 这里收成居中悬浮胶囊（各 tab 等分），并给页面底部多留一点滚动余量。
- * 注意只改 .bottom-nav 自身定位，导航项点击/高亮逻辑不变。
- */
-@media (min-width: 700px) {
-  .page-scroll {
-    padding-bottom: 7rem;
-  }
-
-  .bottom-nav {
-    --nav-pad-y: 0.5rem;
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    width: min(32rem, calc(100vw - 2rem));
-    bottom: calc(0.75rem + var(--safe-area-inset-bottom, 0px));
-    padding: var(--nav-pad-y);
-    gap: 0.25rem;
-    border-radius: var(--radius-xl);
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    box-shadow: var(--shadow-lg);
-  }
-
-  .dark .bottom-nav {
-    border-color: rgba(51, 65, 85, 0.5);
-  }
-
-  .bottom-nav .nav-item {
-    flex: 1 1 0;
-    min-width: 0;
-  }
+  line-height: 1.2;
+  white-space: nowrap;
 }
 </style>

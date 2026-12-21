@@ -13,11 +13,11 @@
     "type-check": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@chenglou/pretext": "^0.0.9",
-    "@element-plus/icons-vue": "^2.3.2",
+    "@chenglou/pretext": "^1.0.0",
     "@lucide/vue": "^1.55.0",
-    "element-plus": "^2.14.7",
     "kernelsu-alt": "^3.3.0",
+    "miuix-vue": "^0.1.1",
+    "motion-v": "^2.14.0",
     "pinia": "^4.0.3",
     "simple-icons": "^16.34.0",
     "smol-toml": "^1.9.1",

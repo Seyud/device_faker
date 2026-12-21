@@ -5,7 +5,7 @@
 import './polyfills'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import 'element-plus/theme-chalk/dark/css-vars.css'
+import 'miuix-vue/style.css'
 import './style.css'
 import App from './App.vue'
 

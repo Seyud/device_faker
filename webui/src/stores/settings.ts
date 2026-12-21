@@ -13,6 +13,7 @@ export const useSettingsStore = defineStore('settings', () => {
     theme: 'system',
     language: 'system',
     showSystemApps: false,
+    floatingNav: false,
     onlineTemplateSource: 'gitee',
   })
 
@@ -26,6 +27,7 @@ export const useSettingsStore = defineStore('settings', () => {
           theme: 'system',
           language: 'system',
           showSystemApps: false,
+          floatingNav: false,
           onlineTemplateSource: 'gitee',
           ...parsed,
         }
@@ -66,6 +68,15 @@ export const useSettingsStore = defineStore('settings', () => {
     saveSettings()
   }
 
+  // 悬浮底栏（可拖动滑块切页）
+  const floatingNav = ref(false)
+
+  function setFloatingNav(enabled: boolean) {
+    settings.value.floatingNav = enabled
+    floatingNav.value = enabled
+    saveSettings()
+  }
+
   const onlineTemplateSource = ref<OnlineTemplateSource>('gitee')
 
   function setOnlineTemplateSource(source: OnlineTemplateSource) {
@@ -82,6 +93,7 @@ export const useSettingsStore = defineStore('settings', () => {
   theme.value = settings.value.theme
   language.value = settings.value.language
   showSystemApps.value = settings.value.showSystemApps
+  floatingNav.value = settings.value.floatingNav
   onlineTemplateSource.value = settings.value.onlineTemplateSource
 
   return {
@@ -89,10 +101,12 @@ export const useSettingsStore = defineStore('settings', () => {
     theme,
     language,
     showSystemApps,
+    floatingNav,
     onlineTemplateSource,
     setTheme,
     setLanguage,
     setShowSystemApps,
+    setFloatingNav,
     setOnlineTemplateSource,
   }
 })

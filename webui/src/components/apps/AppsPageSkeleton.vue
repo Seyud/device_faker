@@ -19,44 +19,49 @@
       <div class="apps-page-skeleton__tab skeleton-loader"></div>
     </div>
 
-    <div class="apps-page-skeleton__list">
-      <div v-for="i in 12" :key="i" class="apps-page-skeleton__card glass-effect">
-        <div class="apps-page-skeleton__icon skeleton-loader"></div>
-        <div class="apps-page-skeleton__content">
-          <div class="apps-page-skeleton__name skeleton-loader"></div>
-          <div class="apps-page-skeleton__package skeleton-loader"></div>
+    <div class="apps-page-skeleton__list card-grid">
+      <MiuixCard v-for="i in 12" :key="i" class="card apps-page-skeleton__card">
+        <div class="apps-page-skeleton__row">
+          <div class="apps-page-skeleton__icon skeleton-loader"></div>
+          <div class="apps-page-skeleton__content">
+            <div class="apps-page-skeleton__name skeleton-loader"></div>
+            <div class="apps-page-skeleton__package skeleton-loader"></div>
+          </div>
           <div class="apps-page-skeleton__badges">
             <div class="apps-page-skeleton__badge skeleton-loader"></div>
             <div
               class="apps-page-skeleton__badge apps-page-skeleton__badge--short skeleton-loader"
             ></div>
           </div>
+          <div class="apps-page-skeleton__chevron skeleton-loader"></div>
         </div>
-        <div class="apps-page-skeleton__chevron skeleton-loader"></div>
-      </div>
+      </MiuixCard>
     </div>
   </section>
 </template>
+
+<script setup lang="ts">
+import { MiuixCard } from 'miuix-vue'
+</script>
 
 <style scoped>
 .apps-page-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 12px;
 }
 
 .apps-page-skeleton__header {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  margin-bottom: 0.5rem;
+  gap: 12px;
 }
 
 .apps-page-skeleton__title-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.75rem;
-  width: 100%;
+  padding-right: 12px;
 }
 
 .apps-page-skeleton__title {
@@ -75,7 +80,8 @@
 }
 
 .apps-page-skeleton__search {
-  width: min(100%, 25rem);
+  margin: 0 12px;
+  max-width: 25rem;
   height: 2.5rem;
   border-radius: 0.9rem;
 }
@@ -83,7 +89,7 @@
 .apps-page-skeleton__tabs {
   display: flex;
   gap: 0.5rem;
-  padding-bottom: 0.5rem;
+  margin: 0 12px;
   /* 与真实筛选条（AppFilters 的 .filter-tabs）保持同宽，宽屏下不会先撑满再收窄 */
   max-width: 32rem;
 }
@@ -96,27 +102,29 @@
 
 .apps-page-skeleton__list {
   /* 与真实列表（AppList 的网格）保持同一分列策略，避免宽屏下骨架/内容跳变 */
-  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
   align-items: start;
-  gap: 0.75rem;
 }
 
+/* 骨架卡不拦点击 */
 .apps-page-skeleton__card {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem;
-  border-radius: 0.75rem;
-  box-shadow: 0 2px 8px var(--shadow);
   pointer-events: none;
 }
 
+/* 与真实行（MiuixBasicComponent 的 56px + 16px 内边距）对齐 */
+.apps-page-skeleton__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 16px;
+}
+
 .apps-page-skeleton__icon {
-  width: 3rem;
-  height: 3rem;
+  width: 48px;
+  height: 48px;
   flex-shrink: 0;
-  border-radius: 0.75rem;
+  border-radius: var(--m-radius-sm);
 }
 
 .apps-page-skeleton__content {
@@ -142,6 +150,7 @@
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .apps-page-skeleton__badge {

@@ -16,7 +16,10 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      // miuix-vue@0.1.1 的 package.json 把 types 指向 dist/index.d.ts，但包里只有
+      // dist/src/**\/*.d.ts（上游 dts 输出目录漂移）。这里指到实际位置，等上游修好再删。
+      "miuix-vue": ["./node_modules/miuix-vue/dist/src/index.d.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue"],

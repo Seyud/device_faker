@@ -148,5 +148,6 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   language: 'system' | 'zh' | 'en' | 'tr'
   showSystemApps: boolean
+  floatingNav: boolean
   onlineTemplateSource: OnlineTemplateSource
 }

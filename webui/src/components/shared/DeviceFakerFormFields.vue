@@ -5,204 +5,145 @@
 -->
 
 <template>
-  <div class="form-row">
-    <el-form-item :label="t('templates.fields.manufacturer')">
-      <el-input
-        v-model="formData.manufacturer"
-        :placeholder="t('templates.placeholders.manufacturer')"
-      />
-    </el-form-item>
+  <div class="form-fields">
+    <div class="form-row">
+      <MiuixInput v-model="formData.manufacturer" :label="t('templates.fields.manufacturer')" />
+      <MiuixInput v-model="formData.brand" :label="t('templates.fields.brand')" />
+    </div>
 
-    <el-form-item :label="t('templates.fields.brand')">
-      <el-input v-model="formData.brand" :placeholder="t('templates.placeholders.brand')" />
-    </el-form-item>
-  </div>
+    <MiuixInput v-model="formData.model" :label="t('templates.fields.model')" />
+    <MiuixInput v-model="formData.device" :label="t('templates.fields.device')" />
+    <MiuixInput v-model="formData.product" :label="t('templates.fields.product')" />
+    <MiuixInput v-model="formData.name" :label="t('templates.fields.name_field')" />
+    <MiuixInput v-model="formData.marketname" :label="t('templates.fields.market_name')" />
 
-  <el-form-item :label="t('templates.fields.model')">
-    <el-input v-model="formData.model" :placeholder="t('templates.placeholders.model')" />
-  </el-form-item>
-
-  <el-form-item :label="t('templates.fields.device')">
-    <el-input v-model="formData.device" :placeholder="t('templates.placeholders.device')" />
-  </el-form-item>
-
-  <el-form-item :label="t('templates.fields.product')">
-    <el-input v-model="formData.product" :placeholder="t('templates.placeholders.product')" />
-  </el-form-item>
-
-  <el-form-item :label="t('templates.fields.name_field')">
-    <el-input v-model="formData.name" :placeholder="t('templates.placeholders.name_field')" />
-  </el-form-item>
-
-  <el-form-item :label="t('templates.fields.market_name')">
-    <el-input
-      v-model="formData.marketname"
-      :placeholder="t('templates.placeholders.market_name')"
-    />
-  </el-form-item>
-
-  <el-form-item class="form-item-wide" :label="t('templates.fields.fingerprint')">
-    <el-input
+    <MiuixInput
       v-model="formData.fingerprint"
-      type="textarea"
-      :rows="3"
-      :placeholder="t('templates.placeholders.fingerprint')"
+      class="fingerprint-field"
+      :single-line="false"
+      :label="t('templates.fields.fingerprint')"
     />
-  </el-form-item>
 
-  <el-form-item :label="t('templates.fields.hardware')">
-    <el-input v-model="formData.hardware" :placeholder="t('templates.placeholders.hardware')" />
-  </el-form-item>
+    <MiuixInput v-model="formData.hardware" :label="t('templates.fields.hardware')" />
+    <MiuixInput v-model="formData.board" :label="t('templates.fields.board')" />
+    <MiuixInput v-model="formData.soc_model" :label="t('templates.fields.soc_model')" />
 
-  <el-form-item :label="t('templates.fields.board')">
-    <el-input v-model="formData.board" :placeholder="t('templates.placeholders.board')" />
-  </el-form-item>
+    <FormSection :title="t('templates.fields.system')">
+      <MiuixInput v-model="formData.build_id" :label="t('templates.fields.build_id')" />
+      <MiuixInput v-model="formData.display_id" :label="t('templates.fields.display_id')" />
+      <MiuixInput v-model="formData.incremental" :label="t('templates.fields.incremental')" />
+      <MiuixInput v-model="formData.security_patch" :label="t('templates.fields.security_patch')" />
+      <MiuixInput
+        v-model="formData.android_version"
+        :label="t('templates.fields.android_version')"
+      />
+      <MiuixNumberField v-model="formData.sdk_int" :label="t('templates.fields.sdk_int')" />
+      <MiuixNumberField
+        v-model="formData.dpi"
+        :min="120"
+        :max="640"
+        :label="t('templates.fields.dpi')"
+      />
+      <MiuixInput
+        v-model="formData.characteristics"
+        :label="t('templates.fields.characteristics')"
+      />
+    </FormSection>
 
-  <el-form-item :label="t('templates.fields.soc_model')">
-    <el-input v-model="formData.soc_model" :placeholder="t('templates.placeholders.soc_model')" />
-  </el-form-item>
-
-  <el-collapse class="form-block">
-    <el-collapse-item :title="t('templates.fields.system')" name="system">
-      <el-form-item :label="t('templates.fields.build_id')">
-        <el-input v-model="formData.build_id" :placeholder="t('templates.placeholders.build_id')" />
-      </el-form-item>
-
-      <el-form-item :label="t('templates.fields.display_id')">
-        <el-input
-          v-model="formData.display_id"
-          :placeholder="t('templates.placeholders.display_id')"
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('templates.fields.incremental')">
-        <el-input
-          v-model="formData.incremental"
-          :placeholder="t('templates.placeholders.incremental')"
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('templates.fields.security_patch')">
-        <el-input
-          v-model="formData.security_patch"
-          :placeholder="t('templates.placeholders.security_patch')"
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('templates.fields.android_version')">
-        <el-input
-          v-model="formData.android_version"
-          :placeholder="t('templates.placeholders.android_version')"
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('templates.fields.sdk_int')">
-        <el-input
-          v-model="formData.sdk_int"
-          type="number"
-          :placeholder="t('templates.placeholders.sdk_int')"
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('templates.fields.dpi')">
-        <el-input
-          v-model="formData.dpi"
-          type="number"
-          min="120"
-          max="640"
-          :placeholder="t('templates.placeholders.dpi')"
-        />
-      </el-form-item>
-    </el-collapse-item>
-  </el-collapse>
-
-  <el-form-item :label="t('templates.fields.characteristics')">
-    <el-input
-      v-model="formData.characteristics"
-      :placeholder="t('templates.placeholders.characteristics')"
+    <MiuixArrowPreference
+      :title="t('templates.fields.companion_resetprop')"
+      :summary="companionResetpropSummary"
+      @click="resetpropDialogVisible = true"
     />
-  </el-form-item>
 
-  <el-form-item :label="t('templates.fields.companion_resetprop')">
-    <el-select
-      v-model="formData.companion_resetprop"
-      :placeholder="t('common.default') + ' (' + t('common.disabled') + ')'"
-      clearable
-      style="width: 100%"
-    >
-      <el-option :label="t('common.enabled')" :value="true" />
-      <el-option :label="t('common.disabled')" :value="false" />
-    </el-select>
-  </el-form-item>
-
-  <el-collapse class="form-block">
-    <el-collapse-item :title="t('templates.fields.custom_props')" name="customProps">
+    <FormSection :title="t('templates.fields.custom_props')">
       <div v-if="formData.customProps.length === 0" class="custom-props-empty">
         {{ t('templates.customProps.empty') }}
       </div>
 
       <div v-for="(entry, index) in formData.customProps" :key="index" class="custom-prop-entry">
         <div class="custom-prop-row">
-          <el-input
+          <MiuixInput
             v-model="entry.key"
             :placeholder="t('templates.placeholders.custom_prop_key')"
           />
           <span class="custom-prop-separator">=</span>
-          <el-input
+          <MiuixInput
             v-model="entry.value"
             :disabled="isSpecialValue(entry.value)"
             :placeholder="t('templates.placeholders.custom_prop_value')"
           />
         </div>
         <div class="custom-prop-actions">
-          <el-button class="custom-prop-icon-btn" @click="removeCustomProp(index)">
+          <MiuixIconButton @click="removeCustomProp(index)">
             <Trash :size="16" />
-          </el-button>
-          <el-dropdown
-            trigger="click"
-            @command="(command: string) => applySpecialValue(index, command)"
+          </MiuixIconButton>
+          <MiuixIconButton
+            :hold-down="isSpecialValue(entry.value)"
+            @click="openSpecialSheet(index)"
           >
-            <el-button
-              class="custom-prop-icon-btn"
-              :type="isSpecialValue(entry.value) ? 'primary' : 'default'"
-            >
-              <ChevronDown :size="16" />
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="__EMPTY__">
-                  {{ t('templates.customProps.set_empty') }}
-                </el-dropdown-item>
-                <el-dropdown-item command="__DELETE__">
-                  {{ t('templates.customProps.set_delete') }}
-                </el-dropdown-item>
-                <el-dropdown-item
-                  command="__CUSTOM__"
-                  :disabled="!isSpecialValue(entry.value)"
-                  divided
-                >
-                  {{ t('templates.customProps.manual') }}
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+            <ChevronDown :size="16" />
+          </MiuixIconButton>
         </div>
       </div>
 
-      <el-button class="custom-prop-add" @click="addCustomProp">
+      <MiuixButton class="custom-prop-add" @click="addCustomProp">
         <Plus :size="16" />
         {{ t('templates.customProps.add') }}
-      </el-button>
-    </el-collapse-item>
-  </el-collapse>
+      </MiuixButton>
+    </FormSection>
 
-  <slot name="packages" />
+    <slot name="packages" />
+  </div>
+
+  <AppDialog
+    v-model="resetpropDialogVisible"
+    :title="t('templates.fields.companion_resetprop')"
+    @close="resetpropDialogVisible = false"
+  >
+    <div class="select-options">
+      <MiuixRadioButtonPreference
+        v-for="option in resetpropOptions"
+        :key="String(option.value)"
+        :model-value="formData.companion_resetprop === option.value"
+        :title="option.text"
+        @select="onResetpropSelect(option.value)"
+      />
+    </div>
+    <div class="dialog-footer">
+      <MiuixButton @click="resetpropDialogVisible = false">{{ t('common.cancel') }}</MiuixButton>
+    </div>
+  </AppDialog>
+
+  <MiuixBottomSheet v-model="specialSheetVisible" :title="t('templates.fields.custom_props')">
+    <MiuixBasicComponent
+      v-for="action in specialActions"
+      :key="action.name"
+      :title="action.text"
+      :disabled="action.disabled"
+      clickable
+      @click="onSpecialSelect(action)"
+    />
+  </MiuixBottomSheet>
 </template>
 
 <script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  MiuixArrowPreference,
+  MiuixBasicComponent,
+  MiuixBottomSheet,
+  MiuixButton,
+  MiuixIconButton,
+  MiuixInput,
+  MiuixRadioButtonPreference,
+} from 'miuix-vue'
+import AppDialog from './AppDialog.vue'
 import { ChevronDown, Plus, Trash } from '@lucide/vue'
 import { useI18n } from '../../utils/i18n'
 import { useDeviceFakerFormField } from '../../composables/useDeviceFakerForm'
+import FormSection from './FormSection.vue'
+import MiuixNumberField from './MiuixNumberField.vue'
 
 const formData = useDeviceFakerFormField()
 
@@ -228,28 +169,68 @@ function applySpecialValue(index: number, command: string) {
   // 恢复手动输入时清空旧的特殊值；其余命令直接写入字面量
   entry.value = command === '__CUSTOM__' ? '' : command
 }
+
+const resetpropDialogVisible = ref(false)
+const resetpropOptions = computed(() => [
+  { text: t('common.enabled'), value: true },
+  { text: t('common.disabled'), value: false },
+])
+const companionResetpropSummary = computed(() => {
+  const value = formData.value.companion_resetprop
+  if (value === true) return t('common.enabled')
+  if (value === false) return t('common.disabled')
+  return `${t('common.default')} (${t('common.disabled')})`
+})
+
+function onResetpropSelect(value: boolean) {
+  formData.value.companion_resetprop = value
+  resetpropDialogVisible.value = false
+}
+
+const specialSheetVisible = ref(false)
+const activePropIndex = ref(-1)
+const specialActions = computed(() => [
+  { name: '__EMPTY__', text: t('templates.customProps.set_empty'), disabled: false },
+  { name: '__DELETE__', text: t('templates.customProps.set_delete'), disabled: false },
+  {
+    name: '__CUSTOM__',
+    text: t('templates.customProps.manual'),
+    disabled: !isSpecialValue(formData.value.customProps[activePropIndex.value]?.value ?? ''),
+  },
+])
+
+function openSpecialSheet(index: number) {
+  activePropIndex.value = index
+  specialSheetVisible.value = true
+}
+
+function onSpecialSelect(action: { name: string; disabled?: boolean }) {
+  if (action.disabled) return
+  applySpecialValue(activePropIndex.value, action.name)
+  specialSheetVisible.value = false
+}
 </script>
 
 <style scoped>
+.form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 .form-row {
   display: flex;
   gap: 0.75rem;
 }
 
-/*
- * 宽屏双列表单（依赖对话框里 .el-form 的 grid，见 style.css）：
- * 拆掉这一行的 flex 外壳，让 manufacturer / brand 各自成为父级网格的列，
- * 这样它们在宽屏下与其它字段按同样的两列节奏排布，而不是挤成一格里的小两栏。
- */
-@media (min-width: 900px) {
-  .form-row {
-    display: contents;
-  }
-}
-
-.form-row .el-form-item {
+.form-row > * {
   flex: 1;
   min-width: 0;
+}
+
+/* miuix 的多行输入框写死 rows=1，高度自己给 */
+.fingerprint-field :deep(.m-input__field) {
+  min-height: 4.5rem;
 }
 
 .custom-props-empty {
@@ -271,13 +252,13 @@ function applySpecialValue(index: number, command: string) {
   gap: 0.5rem;
 }
 
-.custom-prop-row .el-input {
+.custom-prop-row > * {
   flex: 1;
   min-width: 0;
 }
 
 .custom-prop-separator {
-  flex-shrink: 0;
+  flex: 0 0 auto;
   color: var(--text-secondary, #909399);
   font-weight: 600;
   user-select: none;
@@ -289,21 +270,15 @@ function applySpecialValue(index: number, command: string) {
   align-items: center;
 }
 
-.custom-prop-actions :deep(.el-dropdown) {
-  flex-shrink: 0;
-}
-
-.custom-prop-actions :deep(.el-dropdown:focus-visible) {
-  outline: none;
-}
-
-.custom-prop-icon-btn {
-  flex-shrink: 0;
-  padding: 0.5rem;
-}
-
 .custom-prop-add {
   width: 100%;
   margin-top: 0.25rem;
+}
+
+.select-options {
+  display: flex;
+  flex-direction: column;
+  max-height: min(56vh, 26rem);
+  overflow-y: auto;
 }
 </style>

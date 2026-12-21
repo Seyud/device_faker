@@ -5,7 +5,7 @@
 -->
 
 <template>
-  <div class="template-list">
+  <div class="template-list card-grid">
     <TemplateCard
       v-for="entry in entries"
       :key="entry.name"
@@ -16,18 +16,23 @@
       @delete="emit('delete', entry.name)"
     />
 
-    <div v-if="entries.length === 0" class="empty-state">
-      <FileText :size="56" class="empty-icon" />
-      <p class="empty-text">{{ emptyText }}</p>
-      <p v-if="isSearching" class="empty-hint">{{ t('templates.search.no_results') }}</p>
-      <p v-else class="empty-hint">{{ t('templates.empty.hint') }}</p>
-    </div>
+    <MiuixBasicComponent
+      v-if="entries.length === 0"
+      class="template-empty"
+      :title="emptyText"
+      :summary="emptyHint"
+    >
+      <template #start>
+        <FileText :size="24" />
+      </template>
+    </MiuixBasicComponent>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { FileText } from '@lucide/vue'
+import { MiuixBasicComponent } from 'miuix-vue'
 import TemplateCard from './TemplateCard.vue'
 import { useI18n } from '../../utils/i18n'
 import type { Template } from '../../types'
@@ -54,24 +59,24 @@ const emptyText = computed(() => {
   }
   return t('templates.empty.title')
 })
+
+const emptyHint = computed(() =>
+  props.isSearching ? t('templates.search.no_results') : t('templates.empty.hint')
+)
 </script>
 
 <style scoped>
 .template-list {
   /*
    * 宽屏自动分列：模板卡比较矮，单卡最窄 20rem，内容列 960px 时两到三列。
-   * min(100%, 20rem) 保证极窄容器不溢出。
+   * min(100%, 20rem) 保证极窄容器不溢出。两侧内缩与沟槽由 .card-grid 统一给 12px。
    */
-  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   align-items: start;
-  gap: 1rem;
-  box-sizing: border-box;
 }
 
-.empty-state {
-  border-radius: var(--radius-lg);
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+/* 空态是裸行（不套卡片），在网格里占满整行。 */
+.template-empty {
+  grid-column: 1 / -1;
 }
 </style>

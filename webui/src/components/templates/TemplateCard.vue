@@ -5,42 +5,37 @@
 -->
 
 <template>
-  <div class="template-card surface-card">
-    <div class="template-header">
-      <div class="template-info">
-        <h3 class="template-name">{{ name }}</h3>
-        <p class="template-device">{{ template.brand }} {{ template.model }}</p>
-      </div>
-      <div class="template-actions">
-        <button
-          class="icon-btn"
-          type="button"
-          :title="t('templates.actions.export')"
-          :aria-label="t('templates.actions.export')"
-          @click="emit('export', name, template)"
-        >
-          <Copy :size="18" />
-        </button>
-        <button
-          class="icon-btn"
-          type="button"
-          :title="t('common.edit')"
-          :aria-label="t('common.edit')"
-          @click="emit('edit', name, template)"
-        >
-          <PenLine :size="18" />
-        </button>
-        <button
-          class="icon-btn danger"
-          type="button"
-          :title="t('common.delete')"
-          :aria-label="t('common.delete')"
-          @click="emit('delete', name)"
-        >
-          <Trash :size="18" />
-        </button>
-      </div>
-    </div>
+  <MiuixCard class="card template-card">
+    <MiuixBasicComponent :title="name" :summary="deviceSummary">
+      <template #end>
+        <div class="template-actions">
+          <MiuixIconButton
+            class="template-action"
+            :title="t('templates.actions.export')"
+            :aria-label="t('templates.actions.export')"
+            @click="emit('export', name, template)"
+          >
+            <Copy :size="18" />
+          </MiuixIconButton>
+          <MiuixIconButton
+            class="template-action"
+            :title="t('common.edit')"
+            :aria-label="t('common.edit')"
+            @click="emit('edit', name, template)"
+          >
+            <PenLine :size="18" />
+          </MiuixIconButton>
+          <MiuixIconButton
+            class="template-action danger"
+            :title="t('common.delete')"
+            :aria-label="t('common.delete')"
+            @click="emit('delete', name)"
+          >
+            <Trash :size="18" />
+          </MiuixIconButton>
+        </div>
+      </template>
+    </MiuixBasicComponent>
 
     <div class="template-details">
       <div class="detail-item">
@@ -103,12 +98,13 @@
         </p>
       </div>
     </div>
-  </div>
+  </MiuixCard>
 </template>
 
 <script setup lang="ts">
 import { Copy, PenLine, Trash } from '@lucide/vue'
-import { toRefs } from 'vue'
+import { MiuixBasicComponent, MiuixCard, MiuixIconButton } from 'miuix-vue'
+import { computed, toRefs } from 'vue'
 import { useI18n } from '../../utils/i18n'
 import type { Template } from '../../types'
 
@@ -121,114 +117,74 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+/*
+ * 原来是 `{{ template.brand }} {{ template.model }}` 的插值：null/undefined 在插值里渲染成空串，
+ * 换成 summary 属性（必须是 string）后用 `?? ''` 保持同样的输出，别渲染出 "undefined"。
+ */
+const deviceSummary = computed(() => `${template.value.brand ?? ''} ${template.value.model ?? ''}`)
 </script>
 
 <style scoped>
-/* 模板卡在网格里滚动：与 AppList 同理，不用 .glass-effect（backdrop-filter
- * 在滚动中逐帧模糊必然掉帧），改用不透明的 .surface-card。 */
+/* 模板卡在网格里滚动：与 AppList 同理，不用毛玻璃（backdrop-filter 在滚动中逐帧模糊
+ * 必然掉帧），miuix 卡本身是不透明表面；contain 收住重排/重绘范围。 */
 .template-card {
-  padding: 1.125rem 1.25rem;
-  border-radius: var(--radius-lg);
-  width: 100%;
   min-width: 0;
-  box-sizing: border-box;
   position: relative;
   contain: layout style paint;
 }
 
-.template-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 1rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.template-info {
-  flex: 1;
-  min-width: 0;
+/* 标题 / 副标题保持旧卡的单行省略（miuix 的 center 区默认不截断）。 */
+.template-card :deep(.m-basic-component__center) {
   overflow: hidden;
 }
 
-.template-name {
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 0.25rem;
-  white-space: nowrap;
+.template-card :deep(.m-basic-component__center .m-text) {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  width: 100%;
-}
-
-.template-device {
-  font-size: 0.875rem;
-  color: var(--text-secondary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  width: 100%;
 }
 
 .template-actions {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   flex-shrink: 0;
-  min-width: fit-content;
 }
 
-.icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  background: var(--surface-muted);
-  border: none;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
+.template-action {
+  flex: 0 0 auto;
+  color: var(--m-color-on-surface-variant-actions);
 }
 
-.icon-btn:active {
-  background: var(--primary);
-  color: white;
-  transform: scale(0.95);
+.template-action.danger {
+  color: var(--m-color-error);
 }
 
-.icon-btn.danger:active {
-  background: var(--danger);
-}
-
+/* 详情区跟在标题行下面，左右与 miuix 行的 16px 内缩对齐。 */
 .template-details {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
+  padding: 0 16px 16px;
 }
 
 .detail-item {
   display: flex;
   gap: 0.5rem;
-  font-size: 0.875rem;
+  font-size: var(--m-text-body2-size);
   line-height: 1.5;
 }
 
 .detail-label {
-  color: var(--text-secondary);
+  color: var(--m-color-on-surface-variant-summary);
   min-width: 6.5rem;
   flex-shrink: 0;
 }
 
 .detail-value {
-  color: var(--text);
+  color: var(--m-color-on-surface-container);
   flex: 1;
   min-width: 0;
   word-break: break-all;
@@ -237,7 +193,7 @@ const { t } = useI18n()
 .template-meta {
   margin-top: 0.75rem;
   padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--m-color-divider-line);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -246,26 +202,26 @@ const { t } = useI18n()
 .meta-item {
   display: flex;
   gap: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: var(--m-text-footnote1-size);
   line-height: 1.5;
 }
 
 .meta-label {
-  color: var(--text-secondary);
+  color: var(--m-color-on-surface-variant-summary);
   min-width: 6.5rem;
   flex-shrink: 0;
 }
 
 .meta-value {
-  color: var(--text);
+  color: var(--m-color-on-surface-container);
   flex: 1;
   min-width: 0;
   word-break: break-word;
 }
 
 .version-code {
-  color: var(--text-secondary);
-  font-size: 0.75rem;
+  color: var(--m-color-on-surface-variant-summary);
+  font-size: var(--m-text-footnote2-size);
   margin-left: 0.25rem;
 }
 

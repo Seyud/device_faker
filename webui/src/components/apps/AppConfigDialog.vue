@@ -5,17 +5,11 @@
 -->
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="dialogTitle"
-    width="90%"
-    :close-on-click-modal="false"
-    :append-to-body="true"
-    :destroy-on-close="true"
-    :z-index="2001"
-    class="app-config-dialog"
-    modal-class="app-config-modal"
-  >
+  <AppDialog v-model="visible" :title="dialogTitle" :close-on-click-modal="false">
+    <MiuixIconButton class="dialog-close" @click="visible = false">
+      <X :size="18" />
+    </MiuixIconButton>
+
     <!-- 配置类型标签页 -->
     <div class="config-tabs">
       <div
@@ -23,11 +17,12 @@
         :class="{ active: activeTab === 'custom', configured: hasCustomConfig }"
         @click="activeTab = 'custom'"
       >
-        <el-checkbox
-          :model-value="hasCustomConfig"
-          @click.stop
-          @change="(val: boolean) => handleConfigToggle('custom', val)"
-        />
+        <span class="tab-checkbox" @click.stop>
+          <MiuixCheckbox
+            :model-value="hasCustomConfig"
+            @change="(val: boolean) => handleConfigToggle('custom', val)"
+          />
+        </span>
         <span class="tab-label">{{ t('apps.dialog.mode_custom') }}</span>
       </div>
       <div
@@ -38,11 +33,12 @@
         }"
         @click="activeTab = 'template'"
       >
-        <el-checkbox
-          :model-value="hasTemplateConfig"
-          @click.stop
-          @change="(val: boolean) => handleConfigToggle('template', val)"
-        />
+        <span class="tab-checkbox" @click.stop>
+          <MiuixCheckbox
+            :model-value="hasTemplateConfig"
+            @change="(val: boolean) => handleConfigToggle('template', val)"
+          />
+        </span>
         <span class="tab-label">{{ t('apps.dialog.mode_template') }}</span>
       </div>
     </div>
@@ -57,66 +53,68 @@
 
     <!-- 模板配置界面 -->
     <div v-if="activeTab === 'template'" class="template-selector">
-      <el-input
+      <MiuixInput
         v-model="templateSearch"
-        :placeholder="t('apps.dialog.search_template_placeholder')"
-        prefix-icon="Search"
-        clearable
         class="template-search"
-      />
-      <el-select
-        v-model="selectedTemplate"
-        :placeholder="t('apps.dialog.select_template_placeholder')"
-        :no-data-text="templateNoDataText"
-        :no-match-text="templateNoMatchText"
-        filterable
-        style="width: 100%"
+        :label="t('apps.dialog.search_template_placeholder')"
       >
-        <el-option
-          v-for="option in filteredTemplateOptions"
-          :key="option.name"
-          :label="option.label"
-          :value="option.name"
-        />
-      </el-select>
+        <template #leading>
+          <Search :size="16" />
+        </template>
+        <template #trailing>
+          <MiuixIconButton v-if="templateSearch" @click="templateSearch = ''">
+            <X :size="16" />
+          </MiuixIconButton>
+        </template>
+      </MiuixInput>
+      <MiuixSelectField
+        v-model="selectedTemplate"
+        class="template-select"
+        :options="templateSelectOptions"
+        :aria-label="t('apps.dialog.select_template_placeholder')"
+      />
 
       <!-- 模板配置操作按钮 -->
       <div class="config-actions">
-        <el-button v-if="hasTemplateConfig" type="danger" @click="removeTemplateConfig">
+        <MiuixButton v-if="hasTemplateConfig" class="btn-danger" @click="removeTemplateConfig">
           {{ t('apps.dialog.remove_template_config') }}
-        </el-button>
+        </MiuixButton>
       </div>
     </div>
 
     <!-- 自定义配置界面 -->
     <div v-if="activeTab === 'custom'" class="custom-config">
-      <el-form :model="formData" label-width="120px" label-position="top">
+      <div>
         <DeviceFakerFormFields />
-      </el-form>
+      </div>
 
       <!-- 自定义配置操作按钮 -->
       <div class="config-actions">
-        <el-button v-if="hasCustomConfig" type="danger" @click="removeCustomConfig">
+        <MiuixButton v-if="hasCustomConfig" class="btn-danger" @click="removeCustomConfig">
           {{ t('apps.dialog.remove_custom_config') }}
-        </el-button>
+        </MiuixButton>
       </div>
     </div>
 
-    <template #footer>
-      <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" @click="saveAppConfig">{{ t('common.confirm') }}</el-button>
-    </template>
-  </el-dialog>
+    <div class="dialog-footer">
+      <MiuixButton @click="visible = false">{{ t('common.cancel') }}</MiuixButton>
+      <MiuixButton type="primary" @click="saveAppConfig">{{ t('common.confirm') }}</MiuixButton>
+    </div>
+  </AppDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { MiuixButton, MiuixCheckbox, MiuixIconButton, MiuixInput } from 'miuix-vue'
+import AppDialog from '../shared/AppDialog.vue'
+import { Search, X } from '@lucide/vue'
 import { useConfigStore } from '../../stores/config'
 import { useI18n } from '../../utils/i18n'
 import { toast } from 'kernelsu-alt'
 import type { InstalledApp, AppConfig } from '../../types'
 import { provideDeviceFakerForm } from '../../composables/useDeviceFakerForm'
 import DeviceFakerFormFields from '../shared/DeviceFakerFormFields.vue'
+import MiuixSelectField from '../shared/MiuixSelectField.vue'
 import {
   configKeyScope,
   configWriteKey,
@@ -188,7 +186,7 @@ const scopeText = computed(() => {
 const selectedTemplate = ref('')
 const templateSearch = ref('')
 
-const { formData, resetForm, fillFromAppConfig, toAppConfig } = provideDeviceFakerForm()
+const { resetForm, fillFromAppConfig, toAppConfig } = provideDeviceFakerForm()
 
 const dialogTitle = computed(() =>
   t('apps.dialog.config_title', { name: props.app?.appName || '' })
@@ -229,11 +227,6 @@ const filteredTemplateOptions = computed(() => {
 
   return templateOptions.value.filter((option) => option.searchable.includes(keyword))
 })
-
-const templateNoDataText = computed(() =>
-  templateSearch.value.trim() ? t('apps.dialog.search_no_result') : t('apps.dialog.no_templates')
-)
-const templateNoMatchText = computed(() => t('apps.dialog.search_no_result'))
 
 function handleConfigToggle(type: 'custom' | 'template', enabled: boolean) {
   if (type === 'custom') {
@@ -512,6 +505,9 @@ watch(selectedTemplate, (val) => {
     hasTemplateConfig.value = true
   }
 })
+const templateSelectOptions = computed(() =>
+  filteredTemplateOptions.value.map((option) => ({ label: option.label, value: option.name }))
+)
 </script>
 
 <style scoped>
@@ -539,7 +535,7 @@ watch(selectedTemplate, (val) => {
 }
 
 .config-tab.active {
-  background: color-mix(in srgb, var(--primary-color, #409eff) 12%, transparent);
+  background: var(--primary-soft);
 }
 
 .config-tab.configured::after {
@@ -550,7 +546,12 @@ watch(selectedTemplate, (val) => {
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 999px;
-  background: var(--success-color, #67c23a);
+  background: var(--success);
+}
+
+.tab-checkbox {
+  display: inline-flex;
+  align-items: center;
 }
 
 .tab-label {
@@ -559,7 +560,7 @@ watch(selectedTemplate, (val) => {
 }
 
 .config-tab.active .tab-label {
-  color: var(--primary-color, #409eff);
+  color: var(--primary);
   font-weight: 600;
 }
 
@@ -570,8 +571,8 @@ watch(selectedTemplate, (val) => {
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--text-secondary);
-  background: color-mix(in srgb, var(--primary-color, #409eff) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--primary-color, #409eff) 25%, transparent);
+  background: var(--primary-color-light);
+  border: 1px solid var(--primary-soft-strong);
 }
 
 .scope-hint {
@@ -596,18 +597,10 @@ watch(selectedTemplate, (val) => {
   display: flex;
   justify-content: flex-start;
 }
-</style>
 
-<style>
-.app-config-modal {
-  backdrop-filter: blur(12px) saturate(120%) !important;
-  background-color: rgba(0, 0, 0, 0.25) !important;
-}
-
-@media (prefers-color-scheme: dark) {
-  .app-config-modal {
-    backdrop-filter: blur(12px) saturate(120%) !important;
-    background-color: rgba(0, 0, 0, 0.4) !important;
-  }
+/* miuix 按钮没有 danger 变体：危险操作自己上错误色 */
+.btn-danger {
+  background: var(--m-color-error);
+  color: var(--m-color-on-error);
 }
 </style>

@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Seyud
 // Device Faker: https://github.com/Seyud/device_faker
 
-import { computed, defineAsyncComponent, defineComponent, h, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { FileText, House, Settings, Smartphone } from '@lucide/vue'
 import AppsPageSkeleton from '../components/apps/AppsPageSkeleton.vue'
+import PagePlaceholder from '../components/shared/PagePlaceholder.vue'
 import { useAppsStore } from '../stores/apps'
 import { useConfigStore } from '../stores/config'
 import { useNavigationStore } from '../stores/navigation'
@@ -23,18 +24,6 @@ export const PAGE_INDEX_BY_ID: Record<PageId, number> = {
   apps: 2,
   settings: 3,
 }
-
-const AsyncPagePlaceholder = defineComponent({
-  name: 'AsyncPagePlaceholder',
-  setup() {
-    return () =>
-      h('div', { class: 'page-placeholder glass-effect' }, [
-        h('div', { class: 'page-placeholder__line page-placeholder__line--title' }),
-        h('div', { class: 'page-placeholder__line' }),
-        h('div', { class: 'page-placeholder__line page-placeholder__line--short' }),
-      ])
-  },
-})
 
 let appsPageLoader: Promise<AppsPageComponent> | null = null
 let templatePageLoader: Promise<TemplatePageComponent> | null = null
@@ -104,13 +93,13 @@ export function usePageNavigation(opts?: {
   const AsyncTemplatePage = defineAsyncComponent<TemplatePageComponent>({
     loader: preloadTemplatePage,
     suspensible: false,
-    loadingComponent: AsyncPagePlaceholder,
+    loadingComponent: PagePlaceholder,
     delay: 0,
   })
   const AsyncSettingsPage = defineAsyncComponent<SettingsPageComponent>({
     loader: preloadSettingsPage,
     suspensible: false,
-    loadingComponent: AsyncPagePlaceholder,
+    loadingComponent: PagePlaceholder,
     delay: 0,
   })
 

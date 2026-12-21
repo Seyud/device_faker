@@ -37,6 +37,12 @@ export const messages = {
     },
     status: {
       title: '主页',
+      hero: {
+        title_ready: '模块运行中',
+        title_loading: '正在读取模块状态',
+        summary_ready: '设备伪装已就绪',
+        summary_loading: '等待模块返回信息…',
+      },
       items: {
         module_status: '模块信息',
         module_version: '模块版本',
@@ -375,6 +381,10 @@ export const messages = {
           en: 'English',
           tr: 'Türkçe',
         },
+        floating_nav: {
+          label: '悬浮底栏',
+          desc: '底栏悬浮在内容上方，拖动滑块可切换页面',
+        },
       },
       module: {
         title: '模块设置',
@@ -446,6 +456,12 @@ export const messages = {
     },
     status: {
       title: 'Home',
+      hero: {
+        title_ready: 'Module is running',
+        title_loading: 'Reading module status',
+        summary_ready: 'Device spoofing is ready',
+        summary_loading: 'Waiting for the module to respond…',
+      },
       items: {
         module_status: 'Module Info',
         module_version: 'Module Version',
@@ -787,6 +803,10 @@ export const messages = {
           en: 'English',
           tr: 'Türkçe',
         },
+        floating_nav: {
+          label: 'Floating Bottom Bar',
+          desc: 'Float the bottom bar above content; drag the slider to switch pages',
+        },
       },
       module: {
         title: 'Module Settings',
@@ -858,6 +878,12 @@ export const messages = {
     },
     status: {
       title: 'Ana Sayfa',
+      hero: {
+        title_ready: 'Modül çalışıyor',
+        title_loading: 'Modül durumu okunuyor',
+        summary_ready: 'Cihaz taklidi hazır',
+        summary_loading: 'Modülün yanıtı bekleniyor…',
+      },
       items: {
         module_status: 'Modül Bilgisi',
         module_version: 'Modül Sürümü',
@@ -1205,6 +1231,10 @@ export const messages = {
           zh: 'Basitleştirilmiş Çince',
           en: 'İngilizce',
           tr: 'Türkçe',
+        },
+        floating_nav: {
+          label: 'Yüzen Alt Çubuk',
+          desc: 'Alt çubuğu içeriğin üzerinde yüzdürün; sayfaları değiştirmek için kaydırıcıyı sürükleyin',
         },
       },
       module: {

@@ -5,80 +5,82 @@
 -->
 
 <template>
-  <div class="apps-list">
+  <div class="apps-list card-grid">
     <template v-if="loading">
-      <div v-for="i in 15" :key="i" class="app-card skeleton-item">
-        <div class="app-icon-container">
-          <div class="skeleton-loader icon-placeholder"></div>
-        </div>
-        <div class="app-info">
-          <div class="skeleton-loader name-placeholder"></div>
-          <div class="skeleton-loader package-placeholder"></div>
-          <div class="app-status-group">
+      <MiuixCard v-for="i in 15" :key="i" class="card app-card">
+        <div class="app-row app-row--skeleton">
+          <div class="app-icon-container">
+            <div class="skeleton-loader icon-placeholder"></div>
+          </div>
+          <div class="app-info">
+            <div class="skeleton-loader name-placeholder"></div>
+            <div class="skeleton-loader package-placeholder"></div>
+          </div>
+          <div class="app-row-end">
             <div class="skeleton-loader badge-placeholder"></div>
             <div class="skeleton-loader badge-placeholder short"></div>
           </div>
         </div>
-      </div>
+      </MiuixCard>
     </template>
 
     <template v-else>
-      <div
-        v-for="app in apps"
-        :key="app.packageName"
-        class="app-card"
-        role="button"
-        tabindex="0"
-        @click="emit('select', app)"
-        @keydown.enter.prevent="emit('select', app)"
-        @keydown.space.prevent="emit('select', app)"
-      >
-        <div class="app-icon-container" :data-package="app.packageName">
-          <div
-            v-if="
-              !appIcons[app.packageName] ||
-              (appIcons[app.packageName] !== 'fallback' && !iconLoaded[app.packageName])
-            "
-            class="skeleton-loader icon-placeholder"
-          ></div>
-          <img
-            v-if="appIcons[app.packageName] && appIcons[app.packageName] !== 'fallback'"
-            :src="appIcons[app.packageName]"
-            class="app-icon-img"
-            :class="{ loaded: iconLoaded[app.packageName] }"
-            alt=""
-            loading="lazy"
-            @load="onIconLoad(app.packageName)"
-            @error="onIconError(app.packageName)"
-          />
-          <Smartphone
-            v-if="appIcons[app.packageName] === 'fallback'"
-            :size="40"
-            class="app-icon-fallback"
-          />
-        </div>
-        <div class="app-info">
-          <h3 class="app-name">{{ app.appName }}</h3>
-          <p class="app-package">{{ app.packageName }}</p>
-          <div class="app-status-group">
-            <span v-if="app.configured && app.inherited" class="badge badge--info">
-              <Link :size="14" />
-              {{ t('apps.status.inherited') }}
+      <MiuixCard v-for="app in apps" :key="app.packageName" class="card app-card">
+        <MiuixBasicComponent
+          class="app-row"
+          clickable
+          :title="app.appName"
+          :summary="app.packageName"
+          @click="emit('select', app)"
+        >
+          <template #start>
+            <div class="app-icon-container" :data-package="app.packageName">
+              <div
+                v-if="
+                  !appIcons[app.packageName] ||
+                  (appIcons[app.packageName] !== 'fallback' && !iconLoaded[app.packageName])
+                "
+                class="skeleton-loader icon-placeholder"
+              ></div>
+              <img
+                v-if="appIcons[app.packageName] && appIcons[app.packageName] !== 'fallback'"
+                :src="appIcons[app.packageName]"
+                class="app-icon-img"
+                :class="{ loaded: iconLoaded[app.packageName] }"
+                alt=""
+                loading="lazy"
+                @load="onIconLoad(app.packageName)"
+                @error="onIconError(app.packageName)"
+              />
+              <Smartphone
+                v-if="appIcons[app.packageName] === 'fallback'"
+                :size="40"
+                class="app-icon-fallback"
+              />
+            </div>
+          </template>
+
+          <template #end>
+            <span class="app-row-end">
+              <span class="app-status-group">
+                <span v-if="app.configured && app.inherited" class="badge badge--info">
+                  <Link :size="14" />
+                  {{ t('apps.status.inherited') }}
+                </span>
+                <span v-else-if="app.configured" class="badge badge--success">
+                  <Check :size="14" />
+                  {{ t('apps.status.configured') }}
+                </span>
+                <span v-else class="badge badge--muted">{{ t('apps.status.unconfigured') }}</span>
+                <span v-if="!isInstalled(app)" class="badge badge--danger">
+                  {{ t('apps.status.not_installed') }}
+                </span>
+              </span>
+              <ChevronRight :size="20" class="app-chevron" />
             </span>
-            <span v-else-if="app.configured" class="badge badge--success">
-              <Check :size="14" />
-              {{ t('apps.status.configured') }}
-            </span>
-            <span v-else class="badge badge--muted">{{ t('apps.status.unconfigured') }}</span>
-            <span v-if="!isInstalled(app)" class="badge badge--danger">
-              {{ t('apps.status.not_installed') }}
-            </span>
-          </div>
-        </div>
-        <div class="app-actions">
-          <ChevronRight :size="20" />
-        </div>
-      </div>
+          </template>
+        </MiuixBasicComponent>
+      </MiuixCard>
 
       <div v-if="apps.length === 0" class="empty-state">
         <Smartphone :size="56" class="empty-icon" />
@@ -90,6 +92,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { MiuixBasicComponent, MiuixCard } from 'miuix-vue'
 import { Smartphone, ChevronRight, Check, Link } from '@lucide/vue'
 import { useI18n } from '../../utils/i18n'
 import { useAppIcons } from '../../composables/useAppIcons'
@@ -133,44 +136,64 @@ onUnmounted(() => {
 .apps-list {
   /*
    * 宽屏自动分列：单卡最窄 22rem，内容列 960px 时是两列、手机竖屏仍是一列。
-   * min(100%, 22rem) 保证极窄容器不会因为最小列宽溢出。
+   * min(100%, 22rem) 保证极窄容器不会因为最小列宽溢出。两侧内缩与沟槽由 .card-grid 给 12px。
    */
-  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
   align-items: start;
-  gap: 0.75rem;
 }
 
 /*
- * 列表卡片不使用 .glass-effect 毛玻璃:backdrop-filter 是 WebView 滚动中
- * 最昂贵的绘制操作,几百张卡逐帧实时高斯模糊必然掉帧。
- * 注意:不要写 backdrop-filter:none 去覆盖全局类——压缩器会把初始值的标准
- * 属性删掉只留 -webkit- 前缀(Chromium 已移除该别名),导致覆盖失效;
- * 直接从模板上摘掉 glass-effect 类才是可靠做法。
+ * 列表卡片不使用毛玻璃：backdrop-filter 是 WebView 滚动中最昂贵的绘制操作，
+ * 几百张卡逐帧实时高斯模糊必然掉帧。MiuixCard 走不透明 surface-container 背景。
+ * 跳过视口外卡片的布局/绘制（近似虚拟化），auto 关键字记录上次实际高度。
  */
 .apps-list .app-card {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-md);
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  /* 只过渡反馈需要的属性;box-shadow/背景过渡在滚动列表里是纯浪费 */
-  transition: transform 0.15s ease;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
-  /* 跳过视口外卡片的布局/绘制(近似虚拟化),auto 关键字记录上次实际高度 */
   contain: layout style paint;
   content-visibility: auto;
   contain-intrinsic-size: auto 96px;
 }
 
-.apps-list .app-card:active {
-  transform: scale(0.98);
+.app-row {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/*
+ * miuix 的按压指示层（.m-basic-component--clickable::after）用 inset 定位，
+ * Chrome 83 不认 inset，整个伪元素没有尺寸。这里补一条等价的四边写法。
+ */
+.app-row::after {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* title/summary 由 MiuixBasicComponent 用 MiuixText 渲染，补回单行省略 */
+.app-row :deep(.m-basic-component__center) {
+  align-items: stretch;
+}
+
+.app-row :deep(.m-basic-component__center .m-text) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 徽标在右侧，窄屏上允许尾区收缩并换行，否则标题会被压到只剩几个字 */
+.app-row :deep(.m-basic-component__end) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.app-row--skeleton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 16px;
+  pointer-events: none;
 }
 
 .app-icon-container {
@@ -181,9 +204,9 @@ onUnmounted(() => {
   width: 48px;
   height: 48px;
   flex-shrink: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--m-radius-sm);
   overflow: hidden;
-  background: var(--surface-muted);
+  background: var(--m-color-secondary-container);
 }
 
 @keyframes shimmer {
@@ -199,7 +222,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: var(--radius-md);
+  border-radius: var(--m-radius-sm);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -209,49 +232,35 @@ onUnmounted(() => {
 }
 
 .app-icon-fallback {
-  color: var(--primary);
+  color: var(--m-color-primary);
 }
 
 .app-info {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.app-name {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 0.25rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-package {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.app-row-end {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
 .app-status-group {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.375rem;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
-.app-actions {
-  display: flex;
-  align-items: center;
-  color: var(--text-secondary);
-  opacity: 0.7;
-}
-
-.skeleton-item {
-  pointer-events: none;
+.app-chevron {
+  flex: none;
+  color: var(--m-color-on-surface-variant-actions);
 }
 
 .skeleton-loader {
@@ -277,7 +286,7 @@ onUnmounted(() => {
   left: 0;
   width: 100%;
   height: 100%;
-  border-radius: var(--radius-md);
+  border-radius: var(--m-radius-sm);
   z-index: 1;
 }
 
@@ -297,7 +306,6 @@ onUnmounted(() => {
   height: 1.25rem;
   width: 5rem;
   display: inline-block;
-  margin-right: 0.5rem;
   border-radius: 0.25rem;
 }
 

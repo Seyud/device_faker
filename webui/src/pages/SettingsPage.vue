@@ -5,125 +5,122 @@
 -->
 
 <template>
-  <div class="settings-page">
-    <div class="settings-section glass-effect">
-      <h2 class="section-title">{{ t('settings.display.title') }}</h2>
+  <div class="page">
+    <MiuixSmallTitle :text="t('settings.display.title')" />
 
-      <div class="setting-item setting-item-split">
-        <div class="setting-info">
-          <div class="setting-icon icon-chip">
-            <Moon :size="20" />
-          </div>
-          <div class="setting-text">
-            <h3 class="setting-name">{{ t('settings.display.theme.label') }}</h3>
-            <p class="setting-desc">{{ t('settings.display.theme.desc') }}</p>
-          </div>
-        </div>
-        <BaseSelect
-          v-model="currentTheme"
-          class="setting-control"
-          :options="themeOptions"
-          :aria-label="t('settings.display.theme.label')"
-          @change="onThemeChange"
-        />
-      </div>
+    <MiuixCard class="card">
+      <!-- 主题 / 语言：MiuixSelectField 本身就是一条完整的 miuix 偏好行（标题 + 摘要 + 当前值 + 箭头） -->
+      <MiuixSelectField
+        v-model="currentTheme"
+        :title="t('settings.display.theme.label')"
+        :summary="t('settings.display.theme.desc')"
+        :options="themeOptions"
+        :aria-label="t('settings.display.theme.label')"
+        @change="onThemeChange"
+      />
+      <MiuixSelectField
+        v-model="currentLanguage"
+        :title="t('settings.display.language.label')"
+        :summary="t('settings.display.language.desc')"
+        :options="languageOptions"
+        :aria-label="t('settings.display.language.label')"
+        @change="onLanguageChange"
+      />
+      <MiuixBasicComponent
+        :title="t('settings.display.floating_nav.label')"
+        :summary="t('settings.display.floating_nav.desc')"
+      >
+        <template #start>
+          <PanelBottom :size="20" class="setting-icon" />
+        </template>
+        <template #end>
+          <MiuixSwitch v-model="floatingNav" @change="onFloatingNavChange" />
+        </template>
+      </MiuixBasicComponent>
+    </MiuixCard>
 
-      <div class="setting-item setting-item-split">
-        <div class="setting-info">
-          <div class="setting-icon icon-chip">
-            <Globe :size="20" />
-          </div>
-          <div class="setting-text">
-            <h3 class="setting-name">{{ t('settings.display.language.label') }}</h3>
-            <p class="setting-desc">{{ t('settings.display.language.desc') }}</p>
-          </div>
-        </div>
-        <BaseSelect
-          v-model="currentLanguage"
-          class="setting-control"
-          :options="languageOptions"
-          :aria-label="t('settings.display.language.label')"
-          @change="onLanguageChange"
-        />
-      </div>
-    </div>
+    <MiuixSmallTitle :text="t('settings.tools.title')" />
 
-    <div class="settings-section glass-effect">
-      <h2 class="section-title">{{ t('settings.tools.title') }}</h2>
+    <MiuixCard class="card">
+      <MiuixBasicComponent
+        :title="t('settings.tools.convert.label')"
+        :summary="t('settings.tools.convert.desc')"
+      >
+        <template #start>
+          <FileUp :size="20" class="setting-icon" />
+        </template>
+        <template #end>
+          <MiuixButton type="primary" :disabled="converting" @click="startConversion">
+            {{ t('settings.tools.convert.btn') }}
+          </MiuixButton>
+        </template>
+      </MiuixBasicComponent>
+    </MiuixCard>
 
-      <div class="setting-item">
-        <div class="setting-info">
-          <div class="setting-icon icon-chip">
-            <FileUp :size="20" />
-          </div>
-          <div class="setting-text">
-            <h3 class="setting-name">{{ t('settings.tools.convert.label') }}</h3>
-            <p class="setting-desc">{{ t('settings.tools.convert.desc') }}</p>
-          </div>
-        </div>
-        <el-button type="primary" :loading="converting" @click="startConversion">
-          {{ t('settings.tools.convert.btn') }}
-        </el-button>
-      </div>
-    </div>
+    <MiuixSmallTitle :text="t('settings.module.title')" />
 
-    <div class="settings-section glass-effect">
-      <h2 class="section-title">{{ t('settings.module.title') }}</h2>
-
-      <div class="setting-item setting-item-horizontal">
-        <div class="setting-info">
-          <div class="setting-icon icon-chip">
-            <Bug :size="20" />
-          </div>
-          <div class="setting-text">
-            <h3 class="setting-name">{{ t('settings.module.debug.label') }}</h3>
-            <p class="setting-desc">{{ t('settings.module.debug.desc') }}</p>
-          </div>
-        </div>
-        <el-switch v-model="debugMode" class="setting-control-switch" @change="onDebugChange" />
-      </div>
-    </div>
+    <MiuixCard class="card">
+      <MiuixBasicComponent
+        :title="t('settings.module.debug.label')"
+        :summary="t('settings.module.debug.desc')"
+      >
+        <template #start>
+          <Bug :size="20" class="setting-icon" />
+        </template>
+        <template #end>
+          <MiuixSwitch v-model="debugMode" @change="onDebugChange" />
+        </template>
+      </MiuixBasicComponent>
+    </MiuixCard>
 
     <!-- 转换结果对话框 -->
-    <el-dialog
+    <AppDialog
       v-model="convertDialogVisible"
       :title="t('settings.dialog.result.title')"
-      width="90%"
       :close-on-click-modal="false"
-      :append-to-body="true"
-      class="template-dialog"
-      modal-class="template-dialog-modal"
     >
-      <el-form label-width="100px" label-position="top">
-        <el-form-item :label="t('settings.dialog.result.template_name_label')">
-          <el-input
-            v-model="convertedTemplateName"
-            :placeholder="t('settings.dialog.result.template_name_placeholder')"
-          />
-        </el-form-item>
-        <el-form-item class="form-item-wide" :label="t('settings.dialog.result.preview_label')">
-          <el-input
-            v-model="convertedContent"
-            type="textarea"
-            :rows="10"
-            readonly
-            class="code-font"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="convertDialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="saveConvertedTemplate">{{
+      <MiuixIconButton class="dialog-close" @click="convertDialogVisible = false">
+        <X :size="18" />
+      </MiuixIconButton>
+
+      <div class="template-form">
+        <MiuixInput
+          v-model="convertedTemplateName"
+          :label="t('settings.dialog.result.template_name_label')"
+        />
+        <MiuixInput
+          v-model="convertedContent"
+          class="form-item-wide code-font"
+          :label="t('settings.dialog.result.preview_label')"
+          :single-line="false"
+          readonly
+        />
+      </div>
+
+      <div class="dialog-footer">
+        <MiuixButton @click="convertDialogVisible = false">{{ t('common.cancel') }}</MiuixButton>
+        <MiuixButton type="primary" @click="saveConvertedTemplate">{{
           t('settings.dialog.result.btn_save')
-        }}</el-button>
-      </template>
-    </el-dialog>
+        }}</MiuixButton>
+      </div>
+    </AppDialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, watch, computed, onActivated } from 'vue'
-import { Moon, Globe, Bug, FileUp } from '@lucide/vue'
+import {
+  MiuixBasicComponent,
+  MiuixButton,
+  MiuixCard,
+  MiuixIconButton,
+  MiuixInput,
+  MiuixSmallTitle,
+  MiuixSwitch,
+} from 'miuix-vue'
+import AppDialog from '../components/shared/AppDialog.vue'
+import { Bug, FileUp, PanelBottom, X } from '@lucide/vue'
+import MiuixSelectField from '../components/shared/MiuixSelectField.vue'
 import { useConfigStore } from '../stores/config'
 import { useSettingsStore } from '../stores/settings'
 import { useI18n } from '../utils/i18n'
@@ -139,6 +136,7 @@ const { t } = useI18n()
 
 const currentTheme = ref(settingsStore.theme)
 const currentLanguage = ref(settingsStore.language)
+const floatingNav = ref(settingsStore.floatingNav)
 const debugMode = ref(configStore.config.debug || false)
 
 const convertDialogVisible = ref(false)
@@ -153,6 +151,10 @@ function onThemeChange(value: string | number) {
 
 function onLanguageChange(value: string | number) {
   settingsStore.setLanguage(value as 'system' | 'zh' | 'en' | 'tr')
+}
+
+function onFloatingNavChange(value: boolean) {
+  settingsStore.setFloatingNav(value)
 }
 
 const themeOptions = computed(() => [
@@ -264,124 +266,31 @@ watch(
 onActivated(() => {
   currentTheme.value = settingsStore.theme
   currentLanguage.value = settingsStore.language
+  floatingNav.value = settingsStore.floatingNav
   debugMode.value = configStore.config.debug || false
 })
 </script>
 
 <style scoped>
-.settings-page {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: 100%;
-  /* 宽屏收窄：设置项是「左标题 + 右控件」，960px 满宽时两端相距过远（手机无影响） */
-  max-width: var(--dialog-max-width, 46rem);
-  margin-inline: auto;
-  box-sizing: border-box;
-  /* 确保宽度稳定，不受滚动条影响 */
-  overflow: hidden;
+/* 图标：lucide 走 currentColor，直接取 miuix 主色 */
+.setting-icon {
+  color: var(--m-color-primary);
 }
 
-.settings-section {
-  padding: 1.25rem 1.5rem 0.5rem;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+/* Code font for preview（miuix 输入框的字体要落到内部 field 上） */
+.code-font :deep(.m-input__field) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.section-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 0.25rem;
+/* 预览框：原 van-field textarea rows=10 ≈ 12rem */
+.form-item-wide :deep(.m-input__field) {
+  min-height: 12rem;
 }
 
-.setting-item {
+.template-form {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.setting-item:last-child {
-  border-bottom: none;
-}
-
-.setting-info {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  flex: 1;
-}
-
-.setting-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.setting-name {
-  font-size: 1rem;
-  font-weight: 500;
-  color: var(--text);
-  margin: 0 0 0.25rem 0;
-  line-height: 1.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.setting-desc {
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-  margin: 0;
-  line-height: 1.5;
-}
-
-.setting-control {
-  width: 100%;
-}
-
-.setting-item-horizontal {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.setting-item-split {
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.setting-item-split .setting-info {
-  min-width: 0;
-}
-
-.setting-item-split .setting-name {
-  white-space: normal;
-  text-overflow: clip;
-}
-
-.setting-item-split .setting-desc {
-  overflow-wrap: anywhere;
-}
-
-.setting-item-split .setting-control {
-  width: clamp(7rem, 30vw, 11rem);
-  min-width: 7rem;
-  flex-shrink: 1;
-}
-
-.setting-control-switch {
-  flex-shrink: 0;
-  margin-left: 1rem;
-}
-
-/* Code font for preview */
-.code-font {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .form-tip {
