@@ -14,9 +14,9 @@
 //! - 重渲染由 inotify 事件驱动（不轮询）；
 //! - 模块侧只做一次 `GetSpec{keys}` 往返 + 一次 TOML 解析，无磁盘 IO。
 
+use crate::collections::HashMap;
 use crate::config::{Config, MergedAppConfig, NumberSetting};
 use log::{info, warn};
-use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
@@ -202,7 +202,7 @@ fn render_map(config: &Config) -> HashMap<String, String> {
     packages.sort();
     packages.dedup();
 
-    let mut table = HashMap::with_capacity(packages.len());
+    let mut table = HashMap::with_capacity_and_hasher(packages.len(), Default::default());
     for package in packages {
         if let Some(merged) = config.get_merged_config(&package) {
             table.insert(package.clone(), render_doc(config, &merged, &package));

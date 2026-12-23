@@ -31,7 +31,7 @@
 //! 失败兜底：无法注册（无 binder/服务不可用）→ 0.5s `dumpsys window` 轮询
 //! 解析 mCurrentFocus/mFocusedApp。
 
-use std::collections::{HashMap, HashSet};
+use crate::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -254,7 +254,7 @@ fn register_observer(sink: FgSink) -> anyhow::Result<()> {
 
     let state = UidObserverState {
         uid_to_pkg: Mutex::new(uid_to_pkg),
-        top_uids: Mutex::new(HashSet::new()),
+        top_uids: Mutex::new(HashSet::default()),
         sink,
     };
     let observer: Strong<dyn IUidObserver> = BnUidObserver::new_binder(state);
@@ -280,7 +280,7 @@ fn register_observer(sink: FgSink) -> anyhow::Result<()> {
 /// 读 `/data/system/packages.list`（每行 `<pkg> <uid> ...`）构建 uid→包名。
 fn read_packages_list() -> anyhow::Result<HashMap<i32, String>> {
     let content = std::fs::read_to_string(PACKAGES_LIST)?;
-    let mut map = HashMap::new();
+    let mut map = HashMap::default();
     for line in content.lines() {
         let mut it = line.split_whitespace();
         let (Some(pkg), Some(uid)) = (it.next(), it.next()) else {

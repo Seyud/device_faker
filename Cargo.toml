@@ -16,7 +16,13 @@ serde = { version = "1.0.228", features = ["derive", "std"] }
 # preserve_order：templates 表按 config.toml 的书写顺序解析（底层 IndexMap），
 # 使「同一包名被多个模板声明」时命中结果确定（书写顺序靠前者胜），
 # 而不是 Rust HashMap 的进程级随机迭代顺序。
-toml = { version = "1.0", features = ["parse", "preserve_order"] }
+# fast_hash：preserve_order 下 toml 的 Map 用 foldhash::fast::RandomState 代替
+# std::collections::hash_map::RandomState。std 的 RandomState 会访问 std 的
+# thread_local!(KEYS)（Android 上即 pthread_key_create，析构位于本模块）；
+# 模块 DlCloseModuleLibrary 卸载后该析构悬空。toml 对 foldhash 关掉了默认 feature（无 std），
+# 所以 foldhash 的每哈希器种子走 AtomicUsize、不碰 TLS。别删 fast_hash，
+# 也别让其它依赖把 foldhash 的 std feature 打开。
+toml = { version = "1.0", features = ["parse", "preserve_order", "fast_hash"] }
 indexmap = { version = "2.13", features = ["serde"] }
 zygisk-api = { git = "https://github.com/Seyud/zygisk-api-rs.git" }
 serde_json = "1.0.149"
@@ -36,6 +42,10 @@ rustix = { version = "1.1", default-features = false, features = [
     "process", # pidfd_open / prctl(PR_SET_VMA_ANON_NAME) / waitpid
 ] }
 prop-rs-android = { git = "https://github.com/KernelSU2/ksu_props", rev = "f5c0e7385634e417092aee53611d9447033045de" }
+# 模块侧 context 路由直接用 prop-rs 的 PropertyContext（纯解析、无 HashMap/TLS）；
+# 不走 prop_rs_android::sys_prop::init()（其 CachedPropertyContext.area_cache 的
+# HashMap::new() 会触发 std RandomState 的 thread_local KEYS → pthread_key 析构残留）。
+prop-rs = { git = "https://github.com/KernelSU2/ksu_props", rev = "f5c0e7385634e417092aee53611d9447033045de" }
 memmap2 = "0.9.11"
 # 前台 UidObserver：root binder 注册 ActivityManager.registerUidObserver，
 # 事件驱动接收 PROCESS_STATE_TOP 变化。

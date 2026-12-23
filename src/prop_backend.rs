@@ -6,7 +6,7 @@
 //!
 //! 任一环节失败都返回 `Err`，由调用方降级回原地 COW（并打 WARN 说明原因）。
 
-use std::collections::HashSet;
+use crate::collections::HashSet;
 
 use anyhow::{Context, bail};
 use log::{info, warn};
@@ -522,7 +522,7 @@ fn validate_context_array(
     probe: Option<usize>,
 ) -> bool {
     let mut nonzero = 0usize;
-    let mut distinct = HashSet::new();
+    let mut distinct = HashSet::default();
     let mut has_probe = probe.is_none();
     for i in 0..count {
         let v = unsafe { read_u64(base + i * stride + pa_off) } as usize;
@@ -622,7 +622,7 @@ mod tests {
         assert!(maps.readable(0x2abc, 0));
         assert!(!maps.readable(0x3000, 0));
 
-        assert_eq!(maps.prop_area_starts(), HashSet::new());
+        assert_eq!(maps.prop_area_starts(), HashSet::default());
     }
 
     #[test]
@@ -633,7 +633,7 @@ mod tests {
                     c000-d000 r--p 00000000 00:18 3 /dev/__properties__/build_prop (deleted)\n";
         let maps = Maps::parse(text).unwrap();
         let starts = maps.prop_area_starts();
-        assert_eq!(starts, HashSet::from([0x7000, 0x9000, 0xc000]));
+        assert_eq!(starts, HashSet::from([0x7000usize, 0x9000, 0xc000]));
     }
 
     #[test]

@@ -35,7 +35,8 @@ mod synth;
 pub use self::inplace::unmap_prop_areas;
 pub use self::synth::apply_unreadable_ctx_synth;
 
-use std::collections::{HashMap, HashSet};
+use crate::collections::{HashMap, HashSet};
+use std::sync::{Mutex, MutexGuard};
 
 use log::{info, warn};
 
@@ -43,12 +44,24 @@ use crate::prop_backend::PropBackend;
 
 use self::{
     area::seal_area_clones,
-    insert::{context_area_path, cow_patch_new, sys_prop_available},
+    insert::{context_area_path, cow_patch_new, property_context_available},
     mappings::{PropAreaMapping, collect_prop_area_mappings, is_build_area},
     patch::cow_patch_existing,
     serial::prepare_serial_area,
     symbols::sys_prop_find,
 };
+
+/// 取模块内可变全局状态的锁（取代原先的 `thread_local!` 状态）。
+///
+/// COW 状态只在 `pre_app_specialize` 的调用线程上使用（单线程访问）。这里用普通全局
+/// 加 `Mutex` 而不是 `thread_local!`：Android 上 Rust std 的 `thread_local!` 走
+/// `pthread_key_create` 且析构函数位于本模块，模块随后被 `DlCloseModuleLibrary`
+/// 卸载，进程的 pthread_key 表里就留下指向已卸载代码的悬空析构。
+fn lock<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 // ── 入口 ───────────────────────────────────────────────────────────────────
 
@@ -92,9 +105,9 @@ pub fn apply_cow_spoof(
     // context 返回 null，内核 audit 自动去重）。之后再收集映射快照，
     // 确保快照覆盖本进程全部可映射的 area。
     //
-    // sys_prop 先于预热初始化：context 路由与映射快照均依赖其内部
-    // PropertyContext 状态，提前初始化保证后续地址一致。
-    let _ = sys_prop_available();
+    // context 路由表先于预热加载：PropertyContext 首次解析放这里，
+    // 保证后续 context_area_path 调用拿到一致的路由结果。
+    let _ = property_context_available();
     for key in prop_map.keys() {
         if let Ok(ckey) = std::ffi::CString::new(key.as_str()) {
             unsafe { find_fn(ckey.as_ptr()) };

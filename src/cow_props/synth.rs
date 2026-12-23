@@ -12,11 +12,9 @@
 //! context 的节点上，并把节点的 `context_` 换成 app 可读的 context 名，使 bionic
 //! specialize 后的 SELinux 复查不再回收它。
 
-use std::{
-    cell::RefCell,
-    collections::{HashMap, HashSet},
-    ffi::c_void,
-};
+use std::{ffi::c_void, sync::Mutex};
+
+use crate::collections::{HashMap, HashSet};
 
 use log::{info, warn};
 use prop_rs_android::mmap_prop_area::MmapPropArea;
@@ -27,6 +25,7 @@ use crate::prop_backend::PropBackend;
 use super::anon_name::name_anon_vma;
 use super::area::readonly_area;
 use super::insert::context_area_path;
+use super::lock;
 use super::mappings::{PropAreaMapping, collect_prop_area_mappings, path_is_hidden};
 use super::relabel::readable_context_label;
 use super::symbols::{FnSystemPropertyFind, sys_prop_find};
@@ -57,10 +56,10 @@ struct SynthArea {
     end: usize,
 }
 
-thread_local! {
-    #[allow(clippy::missing_const_for_thread_local)]
-    static SYNTH_AREAS: RefCell<Vec<SynthArea>> = const { RefCell::new(Vec::new()) };
-}
+/// 本进程已合成的匿名属性区。
+///
+/// 用普通全局 + `Mutex`，而不是 `thread_local!`（原因见 [`super::lock`] 的说明）。
+static SYNTH_AREAS: Mutex<Vec<SynthArea>> = Mutex::new(Vec::new());
 
 /// 对「路由区在本进程不可读」的显式属性合成进程内匿名属性区。
 ///
@@ -170,16 +169,14 @@ pub fn apply_unreadable_ctx_synth(
         }
     }
     if total > 0 {
-        SYNTH_AREAS.with(|c| {
-            for a in c.borrow().iter() {
-                info!(
-                    "unreadable-context synth area: {path} [{start:#x}-{end:#x}]",
-                    path = a.path,
-                    start = a.start,
-                    end = a.end
-                );
-            }
-        });
+        for a in lock(&SYNTH_AREAS).iter() {
+            info!(
+                "unreadable-context synth area: {path} [{start:#x}-{end:#x}]",
+                path = a.path,
+                start = a.start,
+                end = a.end
+            );
+        }
         info!("unreadable-context synth: {total} explicit prop(s) made readable in-process");
     }
     Ok(total)
@@ -271,12 +268,10 @@ fn synth_and_attach(
     // 尽力而为：失败只是合成区保持可写。
     let _ = unsafe { mprotect(start as *mut c_void, size, MprotectFlags::READ) };
 
-    SYNTH_AREAS.with(|c| {
-        c.borrow_mut().push(SynthArea {
-            path: path.to_string(),
-            start,
-            end: start + size,
-        })
+    lock(&SYNTH_AREAS).push(SynthArea {
+        path: path.to_string(),
+        start,
+        end: start + size,
     });
 
     info!(

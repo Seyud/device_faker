@@ -4,7 +4,7 @@
 
 //! 合并后的应用配置：模板/直配合并 + 指纹补全。
 
-use std::collections::{HashMap, HashSet};
+use crate::collections::{HashMap, HashSet};
 
 use super::{
     fields::{NumberSetting, fill_profile_default, has_profile_value, valid_dpi},
@@ -163,7 +163,7 @@ impl Config {
                 .cloned()
                 .unwrap_or_else(|| self.default_hide_maps.clone()),
             companion_resetprop: p.companion_resetprop.unwrap_or(false),
-            derived_props: HashSet::new(),
+            derived_props: HashSet::default(),
         };
         merged.complete_device_profile();
         merged
@@ -252,7 +252,7 @@ impl MergedAppConfig {
         }
 
         if let Some(parts) = parsed {
-            let props = self.custom_props.get_or_insert_with(HashMap::new);
+            let props = self.custom_props.get_or_insert_with(HashMap::default);
             // 指纹派生键：用户没显式写时才注入，并登记为「派生」（不受 patch-only
             // 门控豁免，理由见 MergedAppConfig::derived_props）。
             for (key, value) in [

@@ -4,7 +4,7 @@
 
 //! 属性族（分区副本）展开与「本机不存在就不写」门控。
 
-use std::collections::HashMap;
+use crate::collections::HashMap;
 
 /// `ro.product.*` 会按属性来源顺序读取不同分区的副本。模板字段必须同步这些副本，
 /// 否则检测程序可以从另一个分区读回真机值。

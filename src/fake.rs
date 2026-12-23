@@ -2,74 +2,68 @@
 // Copyright (c) 2025-2026 Seyud
 // Device Faker: https://github.com/Seyud/device_faker
 
+use std::ffi::CStr;
+
 use anyhow::Context;
-use jni::{
-    Env, EnvUnowned, jni_sig, jni_str,
-    objects::{JClass, JValue},
-    strings::JNIStr,
-};
+use jni::{EnvUnowned, sys as jni_sys};
 use log::debug;
 
 use crate::config::{MergedAppConfig, NumberSetting, field_str};
+use crate::jni_raw::RawEnv;
 
 /// 根据合并配置伪装 android.os.Build 的静态字段。
+///
+/// 全程走裸 JNI（见 [`crate::jni_raw`]）：不创建 `jni` crate 的 `AttachGuard`，不访问
+/// `thread_local!`，避免模块 `DlCloseModuleLibrary` 卸载后留下悬空的 pthread_key 析构。
 pub fn fake_build_fields(
     env: &mut EnvUnowned,
     merged_config: &MergedAppConfig,
 ) -> anyhow::Result<()> {
-    env.with_env(|jenv| -> Result<(), jni::errors::Error> {
-        let build_class = jenv.find_class(jni_str!("android/os/Build"))?;
+    let jenv = RawEnv::new(env);
+    let build_class = jenv
+        .find_class(c"android/os/Build")
+        .context("Failed to find android.os.Build class")?;
 
+    let result = (|| -> anyhow::Result<()> {
         // 字段取值走 `config::field_str`：与属性表生成同一份归一化
         // （未设置 / 空串 / `__DELETE__` 跳过，`__EMPTY__` 归一化为空串），
         // 保证 `Build.*` 与对应系统属性看到同一个值。
         set_string_fields(
-            jenv,
-            &build_class,
+            &jenv,
+            build_class,
             &[
-                (
-                    jni_str!("MANUFACTURER"),
-                    field_str(&merged_config.manufacturer),
-                ),
-                (jni_str!("BRAND"), field_str(&merged_config.brand)),
-                (jni_str!("MODEL"), field_str(&merged_config.model)),
-                (jni_str!("DEVICE"), field_str(&merged_config.device)),
-                (jni_str!("PRODUCT"), field_str(&merged_config.product)),
-                (jni_str!("HARDWARE"), field_str(&merged_config.hardware)),
-                (jni_str!("BOARD"), field_str(&merged_config.board)),
+                (c"MANUFACTURER", field_str(&merged_config.manufacturer)),
+                (c"BRAND", field_str(&merged_config.brand)),
+                (c"MODEL", field_str(&merged_config.model)),
+                (c"DEVICE", field_str(&merged_config.device)),
+                (c"PRODUCT", field_str(&merged_config.product)),
+                (c"HARDWARE", field_str(&merged_config.hardware)),
+                (c"BOARD", field_str(&merged_config.board)),
                 // API 29+ 存在；Build.SOC_MODEL 的属性来源是 ro.soc.model
-                (jni_str!("SOC_MODEL"), field_str(&merged_config.soc_model)),
-                (
-                    jni_str!("FINGERPRINT"),
-                    field_str(&merged_config.fingerprint),
-                ),
-                (jni_str!("ID"), field_str(&merged_config.build_id)),
+                (c"SOC_MODEL", field_str(&merged_config.soc_model)),
+                (c"FINGERPRINT", field_str(&merged_config.fingerprint)),
+                (c"ID", field_str(&merged_config.build_id)),
                 // Build.DISPLAY 的属性来源是 ro.build.display.id（单一属性，无分区副本）
-                (jni_str!("DISPLAY"), field_str(&merged_config.display_id)),
+                (c"DISPLAY", field_str(&merged_config.display_id)),
             ],
-        )
-        .map_err(opaque_jni_error)?;
+        )?;
 
-        fake_attestation_fields(jenv, &build_class, merged_config).map_err(opaque_jni_error)?;
-        fake_version_fields(jenv, merged_config).map_err(opaque_jni_error)?;
+        fake_attestation_fields(&jenv, build_class, merged_config)?;
+        fake_version_fields(&jenv, merged_config)?;
 
         Ok(())
-    })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
-    Ok(())
-}
+    })();
 
-/// 把 anyhow 错误折叠成 JNI 错误。`with_env` 的闭包只能返回 `jni::errors::Error`，
-/// 外层 `resolve::<ThrowRuntimeExAndDefault>()` 只关心「有没有失败」。
-fn opaque_jni_error(_: anyhow::Error) -> jni::errors::Error {
-    jni::errors::Error::JniCall(jni::errors::JniError::Unknown)
+    // 无论成败都回收局部引用（Build 类只在这里用一次）。
+    jenv.delete_local_ref(build_class);
+    result
 }
 
 /// 写入一组静态字符串字段；未配置（`None`）的字段跳过。
 fn set_string_fields(
-    env: &mut Env,
-    class: &JClass,
-    fields: &[(&JNIStr, Option<&str>)],
+    env: &RawEnv,
+    class: jni_sys::jclass,
+    fields: &[(&CStr, Option<&str>)],
 ) -> anyhow::Result<()> {
     for (name, value) in fields {
         if let Some(value) = value {
@@ -90,8 +84,8 @@ fn set_string_fields(
 /// 值与公开身份字段同源：`MANUFACTURER` ← manufacturer、`BRAND` ← brand、
 /// `DEVICE` ← device、`MODEL` ← model、`PRODUCT` ← product（回落 name）。
 fn fake_attestation_fields(
-    env: &mut Env,
-    build_class: &JClass,
+    env: &RawEnv,
+    build_class: jni_sys::jclass,
     merged_config: &MergedAppConfig,
 ) -> anyhow::Result<()> {
     set_attestation_field(
@@ -99,23 +93,14 @@ fn fake_attestation_fields(
         build_class,
         &[
             (
-                jni_str!("MANUFACTURER_FOR_ATTESTATION"),
+                c"MANUFACTURER_FOR_ATTESTATION",
                 field_str(&merged_config.manufacturer),
             ),
+            (c"BRAND_FOR_ATTESTATION", field_str(&merged_config.brand)),
+            (c"DEVICE_FOR_ATTESTATION", field_str(&merged_config.device)),
+            (c"MODEL_FOR_ATTESTATION", field_str(&merged_config.model)),
             (
-                jni_str!("BRAND_FOR_ATTESTATION"),
-                field_str(&merged_config.brand),
-            ),
-            (
-                jni_str!("DEVICE_FOR_ATTESTATION"),
-                field_str(&merged_config.device),
-            ),
-            (
-                jni_str!("MODEL_FOR_ATTESTATION"),
-                field_str(&merged_config.model),
-            ),
-            (
-                jni_str!("PRODUCT_FOR_ATTESTATION"),
+                c"PRODUCT_FOR_ATTESTATION",
                 field_str(&merged_config.product).or_else(|| field_str(&merged_config.name)),
             ),
         ],
@@ -124,12 +109,12 @@ fn fake_attestation_fields(
 
 /// 写入「本 ROM 可能不存在」的 attestation 字段：未配置值或字段缺失时只记 debug 日志并跳过。
 ///
-/// `get_static_field_id` 内部会捕获并清除 `NoSuchFieldError`（jni crate 行为），
+/// `get_static_field_id` 在字段缺失时会清掉挂起的 `NoSuchFieldError`，
 /// 因此探测失败不会给后续 JNI 调用留下挂起异常。
 fn set_attestation_field(
-    env: &mut Env,
-    build_class: &JClass,
-    fields: &[(&JNIStr, Option<&str>)],
+    env: &RawEnv,
+    build_class: jni_sys::jclass,
+    fields: &[(&CStr, Option<&str>)],
 ) -> anyhow::Result<()> {
     for (field_name, value) in fields {
         let Some(value) = value else {
@@ -137,12 +122,12 @@ fn set_attestation_field(
         };
 
         if env
-            .get_static_field_id(build_class, field_name, jni_sig!("Ljava/lang/String;"))
-            .is_err()
+            .get_static_field_id(build_class, field_name, c"Ljava/lang/String;")
+            .is_none()
         {
             debug!(
                 "Build.{} absent on this ROM, attestation fake skipped",
-                field_name.to_str()
+                field_name.to_string_lossy()
             );
             continue;
         }
@@ -153,84 +138,85 @@ fn set_attestation_field(
     Ok(())
 }
 
-fn fake_version_fields(env: &mut Env, merged_config: &MergedAppConfig) -> anyhow::Result<()> {
+fn fake_version_fields(env: &RawEnv, merged_config: &MergedAppConfig) -> anyhow::Result<()> {
     let version_class = env
-        .find_class(jni_str!("android/os/Build$VERSION"))
+        .find_class(c"android/os/Build$VERSION")
         .context("Failed to find Build.VERSION class")?;
 
-    set_string_fields(
-        env,
-        &version_class,
-        &[(
-            jni_str!("RELEASE"),
-            field_str(&merged_config.android_version),
-        )],
-    )?;
+    let result = (|| -> anyhow::Result<()> {
+        set_string_fields(
+            env,
+            version_class,
+            &[(c"RELEASE", field_str(&merged_config.android_version))],
+        )?;
 
-    // `__DELETE__`（NumberSetting::Delete）不伪装该字段：与字符串字段的
-    // `__DELETE__` 语义一致——只由 delete_props 列表在 companion 侧删除属性，
-    // Java 层字段保持系统原值。
-    if let Some(sdk_int) = merged_config.sdk_int.and_then(NumberSetting::value) {
-        set_build_int_field(env, &version_class, jni_str!("SDK_INT"), sdk_int as i32)?;
-    }
+        // `__DELETE__`（NumberSetting::Delete）不伪装该字段：与字符串字段的
+        // `__DELETE__` 语义一致——只由 delete_props 列表在 companion 侧删除属性，
+        // Java 层字段保持系统原值。
+        if let Some(sdk_int) = merged_config.sdk_int.and_then(NumberSetting::value) {
+            set_build_int_field(env, version_class, c"SDK_INT", sdk_int as i32)?;
+        }
 
-    set_string_fields(
-        env,
-        &version_class,
-        &[
-            // Build.VERSION.INCREMENTAL 的属性来源是 ro.build.version.incremental
-            (
-                jni_str!("INCREMENTAL"),
-                field_str(&merged_config.incremental),
-            ),
-            // Build.VERSION.SECURITY_PATCH 的属性来源是 ro.build.version.security_patch
-            (
-                jni_str!("SECURITY_PATCH"),
-                field_str(&merged_config.security_patch),
-            ),
-        ],
-    )?;
+        set_string_fields(
+            env,
+            version_class,
+            &[
+                // Build.VERSION.INCREMENTAL 的属性来源是 ro.build.version.incremental
+                (c"INCREMENTAL", field_str(&merged_config.incremental)),
+                // Build.VERSION.SECURITY_PATCH 的属性来源是 ro.build.version.security_patch
+                (c"SECURITY_PATCH", field_str(&merged_config.security_patch)),
+            ],
+        )?;
 
-    Ok(())
+        Ok(())
+    })();
+
+    env.delete_local_ref(version_class);
+    result
 }
 
 fn set_build_field(
-    env: &mut Env,
-    build_class: &JClass,
-    field_name: &JNIStr,
+    env: &RawEnv,
+    build_class: jni_sys::jclass,
+    field_name: &CStr,
     value: &str,
 ) -> anyhow::Result<()> {
-    let _field_id = env
-        .get_static_field_id(build_class, field_name, jni_sig!("Ljava/lang/String;"))
-        .with_context(|| "Failed to get field ID".to_string())?;
+    let field_id = env
+        .get_static_field_id(build_class, field_name, c"Ljava/lang/String;")
+        .with_context(|| {
+            format!(
+                "Failed to get field ID for Build.{}",
+                field_name.to_string_lossy()
+            )
+        })?;
 
     let new_value = env
         .new_string(value)
         .with_context(|| format!("Failed to create string for {value}"))?;
 
-    env.set_static_field(
-        build_class,
-        field_name,
-        jni_sig!("Ljava/lang/String;"),
-        JValue::Object(&new_value),
-    )
-    .with_context(|| "Failed to set field".to_string())?;
+    env.set_static_object_field(build_class, field_id, new_value);
+    // 局部引用用完即释，避免字段多时堆积。
+    env.delete_local_ref(new_value);
 
     Ok(())
 }
 
 fn set_build_int_field(
-    env: &mut Env,
-    build_class: &JClass,
-    field_name: &JNIStr,
+    env: &RawEnv,
+    build_class: jni_sys::jclass,
+    field_name: &CStr,
     value: i32,
 ) -> anyhow::Result<()> {
-    let _field_id = env
-        .get_static_field_id(build_class, field_name, jni_sig!("I"))
-        .with_context(|| "Failed to get field ID".to_string())?;
+    let field_id = env
+        .get_static_field_id(build_class, field_name, c"I")
+        .with_context(|| {
+            format!(
+                "Failed to get field ID for Build.{}",
+                field_name.to_string_lossy()
+            )
+        })?;
 
-    env.set_static_field(build_class, field_name, jni_sig!("I"), JValue::Int(value))
-        .with_context(|| "Failed to set field".to_string())?;
+    env.set_static_int_field(build_class, field_id, value);
 
     Ok(())
 }

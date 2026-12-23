@@ -4,11 +4,10 @@
 
 //! config.toml 的 serde schema 与「包 → 模板」查找。
 
-use std::collections::HashMap;
-
 use anyhow::Result;
-use indexmap::IndexMap;
 use serde::Deserialize;
+
+use crate::collections::{HashMap, IndexMap};
 
 use super::fields::NumberSetting;
 

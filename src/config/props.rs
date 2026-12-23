@@ -4,7 +4,7 @@
 
 //! 合并配置 → 系统属性表 / 删除列表。
 
-use std::collections::{HashMap, HashSet};
+use crate::collections::{HashMap, HashSet};
 
 use super::{
     families::{
@@ -33,8 +33,8 @@ impl Config {
     pub fn build_merged_property_map_with_explicit(
         merged: &MergedAppConfig,
     ) -> (HashMap<String, String>, HashSet<String>) {
-        let mut map = HashMap::new();
-        let mut explicit: HashSet<String> = HashSet::new();
+        let mut map = HashMap::default();
+        let mut explicit: HashSet<String> = HashSet::default();
 
         // 分区副本同步：bionic prefix routing 可能从任一分区的 prop_area 读取，
         // 检测程序也可以直接指定分区变体读回真机值，必须整族写入。

@@ -4,10 +4,8 @@
 
 //! 前台门控会话状态机（D1/D4）：会话登记、激活/恢复、死亡回收。
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Mutex,
-};
+use crate::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 use log::{error, info};
 

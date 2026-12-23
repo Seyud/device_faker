@@ -4,8 +4,8 @@
 
 //! companion 线路协议：请求/响应类型与长度前缀（`[4-byte LE][JSON]`）帧读写。
 
+use crate::collections::HashMap;
 use std::{
-    collections::HashMap,
     io::{Read, Write},
     os::unix::net::UnixStream,
 };

@@ -4,8 +4,8 @@
 
 //! 新属性插入：按 property context 路由定位目标 area，再在私有副本里做 trie 插入。
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use crate::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 
 use log::{info, warn};
 use prop_rs_android::mmap_prop_area::PROP_INFO_LONG_FLAG;
@@ -14,20 +14,22 @@ use crate::procmaps::PROP_AREA_PREFIX;
 use crate::prop_backend::PropBackend;
 
 use super::area::{open_area, readonly_area, writable_area_for_mapping};
+use super::lock;
 use super::mappings::PropAreaMapping;
 use super::symbols::PROP_VALUE_MAX;
 
-// ── 前缀 → area 路径缓存（per-thread，首次遍历后记住正确的 area）──────────
+// ── 前缀 → area 路径缓存（进程内全局，首次遍历后记住正确的 area）──────────
 
-thread_local! {
-    // HashMap::new 在此 toolchain 上非 const fn，无法按 clippy 建议包成 const。
-    #[allow(clippy::missing_const_for_thread_local)]
-    static PREFIX_AREA_CACHE: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
-}
+/// context 路由不可用时的 prefix → area 路径缓存。
+///
+/// 用普通全局 + `Mutex`，而不是 `thread_local!`（原因见 [`super::lock`] 的说明）。
+/// `HashMap::new()` 在 const 上下文里不可用，故用 `LazyLock` 延迟初始化。
+static PREFIX_AREA_CACHE: LazyLock<Mutex<HashMap<String, Vec<String>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::default()));
 
 // ── 新增属性：COW trie 插入 ───────────────────────────────────────────────
 
-/// SIBLING_PROBES：sys_prop 不可用时的降级定位手段，用已有属性按前缀猜测 area。
+/// SIBLING_PROBES：context 路由不可用时的降级定位手段，用已有属性按前缀猜测 area。
 /// 不能作为主路径：猜测结果与 property_contexts 的真实路由经常不一致。
 const SIBLING_PROBES: &[(&str, &[&str])] = &[
     (
@@ -41,17 +43,38 @@ const SIBLING_PROBES: &[(&str, &[&str])] = &[
     ("ro", &["ro.build.id", "ro.product.model"]),
 ];
 
-/// sys_prop 一次性初始化（幂等，返回是否可用）。
-pub(super) fn sys_prop_available() -> bool {
-    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *OK.get_or_init(|| {
-        if let Err(e) = prop_rs_android::sys_prop::init() {
-            warn!("sys_prop::init failed: {e}, context-routed insert disabled");
-            false
-        } else {
-            true
-        }
-    })
+/// 进程内加载的 property context 路由表（只读；首次访问时解析 `/dev/__properties__`）。
+///
+/// 这里直接用 `prop-rs` 的 `PropertyContext`（纯文件解析，无 HashMap / 无 TLS）。
+/// 原先调用的是 `prop_rs_android::sys_prop::init()` + `sys_prop::area_path()`，但
+/// `sys_prop::init()` 会构造 `CachedPropertyContext`，其 `area_cache` 是
+/// `HashMap::new()` → `RandomState::new()` → std 的 `thread_local!(KEYS)` →
+/// Android 上 `pthread_key_create`，析构函数位于本模块。模块随后被
+/// `DlCloseModuleLibrary` 卸载，进程的 pthread_key 表里就留下指向已卸载代码的悬空析构。
+fn property_context() -> Option<&'static prop_rs::PropertyContext> {
+    use std::path::Path;
+
+    static CONTEXT: std::sync::OnceLock<Option<prop_rs::PropertyContext>> =
+        std::sync::OnceLock::new();
+    CONTEXT
+        .get_or_init(|| {
+            match prop_rs::PropertyContext::new(
+                Path::new("/dev/__properties__"),
+                Some(Path::new("/")),
+            ) {
+                Ok(ctx) => Some(ctx),
+                Err(e) => {
+                    warn!("PropertyContext load failed: {e}, context-routed insert disabled");
+                    None
+                }
+            }
+        })
+        .as_ref()
+}
+
+/// 加载（或复用）property context 路由表，返回是否可用。幂等。
+pub(super) fn property_context_available() -> bool {
+    property_context().is_some()
 }
 
 /// 按 property context 路由解析新属性的目标 prop_area 路径。
@@ -62,29 +85,20 @@ pub(super) fn sys_prop_available() -> bool {
 /// 经常不一致（如 `ro.product.odm.*` exact 规则路由到 build_odm_prop 而
 /// sibling 探测返回 build_prop；无匹配规则的 key 落到 default_prop）。
 pub(super) fn context_area_path(key: &str) -> Option<String> {
-    if !sys_prop_available() {
-        return None;
-    }
-    match prop_rs_android::sys_prop::area_path(key) {
-        Ok(path) => {
-            let path = path.to_string_lossy().into_owned();
-            if path.starts_with(PROP_AREA_PREFIX) {
-                Some(path)
-            } else {
-                None
-            }
-        }
-        Err(e) => {
-            info!("context area lookup failed for '{key}': {e}");
-            None
-        }
+    let context = property_context()?;
+    let path = context.context_file_path(context.get_context_for_name(key));
+    let path = path.to_string_lossy().into_owned();
+    if path.starts_with(PROP_AREA_PREFIX) {
+        Some(path)
+    } else {
+        None
     }
 }
 
 /// 尝试在可写属性区（私有副本 / 降级原地 COW）中为不存在的属性插入新 trie 节点。
 ///
 /// 目标 area 优先按 property context 路由解析（与 bionic 读取路径一致），
-/// 仅插入路由目标 area；sys_prop 不可用时降级为 SIBLING_PROBES 前缀探测。
+/// 仅插入路由目标 area；context 路由不可用时降级为 SIBLING_PROBES 前缀探测。
 pub(super) fn cow_patch_new(
     key: &str,
     value: &str,
@@ -107,8 +121,8 @@ pub(super) fn cow_patch_new(
             return Ok(false);
         }
     } else {
-        // 2. sys_prop 不可用的降级路径：检查 prefix → area 路径缓存
-        let cached_paths = PREFIX_AREA_CACHE.with(|c| c.borrow().get(key_prefix).cloned());
+        // 2. context 路由不可用的降级路径：检查 prefix → area 路径缓存
+        let cached_paths = lock(&PREFIX_AREA_CACHE).get(key_prefix).cloned();
 
         if let Some(paths) = cached_paths {
             // 缓存命中
@@ -145,10 +159,7 @@ pub(super) fn cow_patch_new(
                     found_paths.push(mapping.path.clone());
                 }
             }
-            PREFIX_AREA_CACHE.with(|c| {
-                c.borrow_mut()
-                    .insert(key_prefix.to_string(), found_paths.clone());
-            });
+            lock(&PREFIX_AREA_CACHE).insert(key_prefix.to_string(), found_paths.clone());
             found_paths
         }
     };

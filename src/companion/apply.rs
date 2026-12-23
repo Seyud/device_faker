@@ -4,7 +4,7 @@
 
 //! Apply 编排：去重、接管、采样 originals、登记未激活会话。
 
-use std::collections::{HashMap, HashSet};
+use crate::collections::{HashMap, HashSet};
 
 use log::info;
 
@@ -134,8 +134,8 @@ pub(super) fn apply_resetprop_session(mut request: ResetpropSessionRequest) -> a
 
     // 采样原始值（此刻全局干净）。真机上不存在的 key 记入 `absent_props`，
     // restore 时走 delete（set 空串会造出"空值属性"这种幽灵 key）。
-    let mut prop_backups = HashMap::new();
-    let mut absent_props = HashSet::new();
+    let mut prop_backups = HashMap::default();
+    let mut absent_props = HashSet::default();
     for key in request.props.keys().chain(request.delete_props.iter()) {
         if property_exists(key) == Some(false) {
             absent_props.insert(key.clone());

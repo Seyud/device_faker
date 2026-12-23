@@ -31,8 +31,8 @@ mod protocol;
 mod session;
 mod watch;
 
+use crate::collections::{HashMap, HashSet};
 use std::{
-    collections::{HashMap, HashSet},
     io::{Read, Write},
     os::unix::net::UnixStream,
 };

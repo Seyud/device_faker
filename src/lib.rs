@@ -4,6 +4,7 @@
 
 #[cfg(target_os = "android")]
 mod atexit;
+mod collections;
 mod companion;
 mod config;
 mod cow_props;
@@ -12,17 +13,19 @@ mod fake;
 mod fg_observer;
 #[cfg(target_os = "android")]
 mod file_logger;
+mod jni_raw;
 mod procmaps;
 mod prop_backend;
 mod spec;
 mod sys;
 
-use std::collections::{HashMap, HashSet};
+use crate::collections::{HashMap, HashSet};
 
 use companion::{handle_companion_request, spoof_system_props_via_companion};
 use config::Config;
 use fake::fake_build_fields;
-use jni::{EnvUnowned, errors::ThrowRuntimeExAndDefault};
+use jni::EnvUnowned;
+use jni_raw::RawEnv;
 use log::{LevelFilter, error, info, warn};
 use zygisk_api::{
     ZygiskModule,
@@ -204,8 +207,10 @@ impl MyModule {
         }
 
         // ── 统一执行流（按需调度）──────────────────────────────────────────
-        // ① JNI 字段覆写（始终执行）
-        fake_build_fields(env, &merged)?;
+        // ① JNI 字段覆写（始终执行；失败只记日志，不影响后续 COW）
+        if let Err(err) = fake_build_fields(env, &merged) {
+            error!("Build field faking failed: {err:#}");
+        }
         if config.debug {
             info!("Build fields faked successfully");
         }
@@ -294,8 +299,8 @@ impl MyModule {
             // dpi 与属性伪装无关（companion 经 wm density 修改全局 settings），
             // 配置了仍走 companion。
             if merged.dpi.is_some() {
-                let empty: HashMap<String, String> = HashMap::new();
-                let no_explicit: HashSet<String> = HashSet::new();
+                let empty: HashMap<String, String> = HashMap::default();
+                let no_explicit: HashSet<String> = HashSet::default();
                 if let Err(e) = spoof_system_props_via_companion(
                     api,
                     &empty,
@@ -344,27 +349,23 @@ impl MyModule {
         env: &mut EnvUnowned,
         args: &<V4 as ZygiskRaw>::AppSpecializeArgs,
     ) -> anyhow::Result<String> {
-        let result: String = env
-            .with_env(|_jenv| -> Result<String, jni::errors::Error> {
-                let app_data_dir = args.app_data_dir.to_string();
+        // 用裸 JNI 读 `JString`（不经过 jni crate 的 AttachGuard / JavaVM 单例，避免注册
+        // thread_local）。
+        let jenv = RawEnv::new(env);
+        let app_data_dir = jenv.get_string(args.app_data_dir).unwrap_or_default();
 
-                if let Some(package) = app_data_dir.rsplit('/').next()
-                    && !package.is_empty()
-                {
-                    return Ok(package.to_string());
-                }
+        if let Some(package) = app_data_dir.rsplit('/').next()
+            && !package.is_empty()
+        {
+            return Ok(package.to_string());
+        }
 
-                let nice_name = args.nice_name.to_string();
+        let mut nice_name = jenv.get_string(args.nice_name).unwrap_or_default();
+        if let Some(idx) = nice_name.find(':') {
+            nice_name.truncate(idx);
+        }
 
-                let mut nice_name: String = nice_name;
-                if let Some(idx) = nice_name.find(':') {
-                    nice_name.truncate(idx);
-                }
-
-                Ok(nice_name)
-            })
-            .resolve::<ThrowRuntimeExAndDefault>();
-        Ok(result)
+        Ok(nice_name)
     }
 }
 

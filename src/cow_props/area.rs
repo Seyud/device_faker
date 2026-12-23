@@ -8,7 +8,7 @@
 //! 共享只读属性区一致（`r--p [anon:linker_alloc]` 或无名）。
 //! 原始 `/dev/__properties__/*` 映射**不做任何改动**。
 
-use std::{cell::RefCell, ffi::c_void};
+use std::{ffi::c_void, sync::Mutex};
 
 use log::{info, warn};
 use prop_rs_android::mmap_prop_area::MmapPropArea;
@@ -21,6 +21,7 @@ use super::anon_name::{
     set_anon_name,
 };
 use super::inplace::ensure_prop_area_private;
+use super::lock;
 use super::mappings::PropAreaMapping;
 use super::relabel::readable_context_label;
 
@@ -45,10 +46,10 @@ impl AreaClone {
     }
 }
 
-thread_local! {
-    #[allow(clippy::missing_const_for_thread_local)]
-    static AREA_CLONES: RefCell<Vec<AreaClone>> = const { RefCell::new(Vec::new()) };
-}
+/// 本进程已建立的属性区私有副本（只增不删，随进程存活）。
+///
+/// 用普通全局 + `Mutex`，而不是 `thread_local!`（原因见 [`super::lock`] 的说明）。
+static AREA_CLONES: Mutex<Vec<AreaClone>> = Mutex::new(Vec::new());
 
 // ── 可写属性区：私有副本 / 降级原地 COW ─────────────────────────────────
 
@@ -82,12 +83,10 @@ pub(super) fn readonly_area(
 
 /// `addr` 所属的**原始**属性区起始地址（若 `addr` 落在私有副本里，映射回原区）。
 pub(super) fn original_area_start(addr: usize, mappings: &[PropAreaMapping]) -> Option<usize> {
-    let from_clone = AREA_CLONES.with(|c| {
-        c.borrow()
-            .iter()
-            .find(|cl| cl.contains(addr))
-            .map(|cl| cl.orig_start)
-    });
+    let from_clone = lock(&AREA_CLONES)
+        .iter()
+        .find(|cl| cl.contains(addr))
+        .map(|cl| cl.orig_start);
     from_clone.or_else(|| {
         mappings
             .iter()
@@ -151,17 +150,15 @@ pub(super) fn writable_area_for_mapping(
 /// 每个属性 × 每个命中区都会经过这里，原先无条件发系统调用——一次 Apply 是
 /// 近千次冗余的 `mprotect`，而副本在 seal 之前本来就一直是可写的。
 fn writable_clone(pred: impl Fn(&AreaClone) -> bool) -> Option<(usize, usize)> {
-    AREA_CLONES.with(|c| {
-        let mut clones = c.borrow_mut();
-        let cl = clones.iter_mut().find(|cl| pred(cl))?;
-        if !cl.writable {
-            make_writable(cl.clone_start, cl.size());
-            // 失败也标记为已尝试：调用方随后照旧写入（真不可写即 SIGSEGV，与旧行为
-            // 一致），不必每个属性都重试一遍再各刷一条 WARN。
-            cl.writable = true;
-        }
-        Some((cl.clone_start, cl.size()))
-    })
+    let mut clones = lock(&AREA_CLONES);
+    let cl = clones.iter_mut().find(|cl| pred(cl))?;
+    if !cl.writable {
+        make_writable(cl.clone_start, cl.size());
+        // 失败也标记为已尝试：调用方随后照旧写入（真不可写即 SIGSEGV，与旧行为
+        // 一致），不必每个属性都重试一遍再各刷一条 WARN。
+        cl.writable = true;
+    }
+    Some((cl.clone_start, cl.size()))
 }
 
 fn make_writable(addr: usize, size: usize) {
@@ -181,59 +178,57 @@ fn make_writable(addr: usize, size: usize) {
 /// 最终形态是 `r--p [anon:linker_alloc]` 或退回 `rw-p [anon:linker_alloc]`（stock 同有），
 /// 内核不支持命名时则是无名 `r--p`（与 stock 无名只读区同形）。
 pub(super) fn seal_area_clones() {
-    AREA_CLONES.with(|c| {
-        let mut clones = c.borrow_mut();
-        if clones.is_empty() {
-            return;
-        }
+    let mut clones = lock(&AREA_CLONES);
+    if clones.is_empty() {
+        return;
+    }
 
-        // ① 必须在仍可写时命名（RO 后 PR_SET 会变成 [anon:<fault>]），随后降为只读。
-        for cl in clones.iter_mut() {
-            let (addr, size) = (cl.clone_start as *mut c_void, cl.size());
-            name_anon_vma(addr, size);
-            // 尽力而为：失败也只是副本保持可写，形态退回 `rw-p`（stock 同有）。
-            let _ = unsafe { mprotect(addr, size, MprotectFlags::READ) };
-            cl.writable = false;
-        }
+    // ① 必须在仍可写时命名（RO 后 PR_SET 会变成 [anon:<fault>]），随后降为只读。
+    for cl in clones.iter_mut() {
+        let (addr, size) = (cl.clone_start as *mut c_void, cl.size());
+        name_anon_vma(addr, size);
+        // 尽力而为：失败也只是副本保持可写，形态退回 `rw-p`（stock 同有）。
+        let _ = unsafe { mprotect(addr, size, MprotectFlags::READ) };
+        cl.writable = false;
+    }
 
-        // ② 一次 maps 快照核对全部副本的最终形态。
-        let starts: Vec<usize> = clones.iter().map(|cl| cl.clone_start).collect();
+    // ② 一次 maps 快照核对全部副本的最终形态。
+    let starts: Vec<usize> = clones.iter().map(|cl| cl.clone_start).collect();
+    let named = anon_vmas_named(&starts, CLONE_ANON_NAME_STR);
+
+    // ③ 没有名字的副本：分「名字被 RO 丢掉」与「内核不支持命名」两种情况。
+    let mut fell_back = Vec::new();
+    for (idx, (cl, &is_named)) in clones.iter_mut().zip(&named).enumerate() {
+        let size = cl.size();
+        let addr = cl.clone_start as *mut c_void;
+        if is_named {
+            info!("seal clone @{addr:p} size={size:#x} named_ro=true");
+        } else if anon_naming_available() {
+            // mprotect(RO) 把名字丢了（部分 OEM 4.x 内核）：退回 rw-p 并重新命名
+            // ——命名必须趁 VMA 可写时做。
+            let _ = unsafe { mprotect(addr, size, MprotectFlags::READ | MprotectFlags::WRITE) };
+            set_anon_name(addr, size);
+            cl.writable = true;
+            fell_back.push(idx);
+        } else {
+            // 内核不支持匿名 VMA 命名：保持无名只读。这里不能再走上面的 RW 回退——
+            // 回退里的 `set_anon_name` 会绕过探针的结论，在不支持命名的内核上
+            // 把副本变成 `[anon:<fault>]`，而 rw-p 本身也比 r--p 扎眼。
+            info!("seal clone @{addr:p} size={size:#x} ro unnamed (VMA naming unavailable)");
+        }
+    }
+
+    // ④ 回退过的副本再核对一次。
+    if !fell_back.is_empty() {
         let named = anon_vmas_named(&starts, CLONE_ANON_NAME_STR);
-
-        // ③ 没有名字的副本：分「名字被 RO 丢掉」与「内核不支持命名」两种情况。
-        let mut fell_back = Vec::new();
-        for (idx, (cl, &is_named)) in clones.iter_mut().zip(&named).enumerate() {
-            let size = cl.size();
-            let addr = cl.clone_start as *mut c_void;
-            if is_named {
-                info!("seal clone @{addr:p} size={size:#x} named_ro=true");
-            } else if anon_naming_available() {
-                // mprotect(RO) 把名字丢了（部分 OEM 4.x 内核）：退回 rw-p 并重新命名
-                // ——命名必须趁 VMA 可写时做。
-                let _ = unsafe { mprotect(addr, size, MprotectFlags::READ | MprotectFlags::WRITE) };
-                set_anon_name(addr, size);
-                cl.writable = true;
-                fell_back.push(idx);
-            } else {
-                // 内核不支持匿名 VMA 命名：保持无名只读。这里不能再走上面的 RW 回退——
-                // 回退里的 `set_anon_name` 会绕过探针的结论，在不支持命名的内核上
-                // 把副本变成 `[anon:<fault>]`，而 rw-p 本身也比 r--p 扎眼。
-                info!("seal clone @{addr:p} size={size:#x} ro unnamed (VMA naming unavailable)");
-            }
+        for idx in fell_back {
+            let cl = &clones[idx];
+            info!(
+                "seal clone @{:p} fallback rw named={}",
+                cl.clone_start as *mut c_void, named[idx]
+            );
         }
-
-        // ④ 回退过的副本再核对一次。
-        if !fell_back.is_empty() {
-            let named = anon_vmas_named(&starts, CLONE_ANON_NAME_STR);
-            for idx in fell_back {
-                let cl = &clones[idx];
-                info!(
-                    "seal clone @{:p} fallback rw named={}",
-                    cl.clone_start as *mut c_void, named[idx]
-                );
-            }
-        }
-    });
+    }
 }
 
 /// 把真实属性区整块复制到进程私有匿名映射，并让 bionic 的 context 节点指向副本。
@@ -277,13 +272,11 @@ fn build_area_clone(
         anyhow::bail!("no context node references {:#x}", mapping.start);
     }
 
-    AREA_CLONES.with(|c| {
-        c.borrow_mut().push(AreaClone {
-            orig_start: mapping.start,
-            clone_start: clone,
-            clone_end: clone + size,
-            writable: true,
-        })
+    lock(&AREA_CLONES).push(AreaClone {
+        orig_start: mapping.start,
+        clone_start: clone,
+        clone_end: clone + size,
+        writable: true,
     });
 
     info!(

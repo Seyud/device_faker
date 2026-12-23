@@ -4,7 +4,9 @@
 
 //! 属性机械层：resetprop 写入/删除、备份采样、属性区垃圾回收。
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
+
+use crate::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use log::{info, warn};
