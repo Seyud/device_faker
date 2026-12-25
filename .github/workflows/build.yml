@@ -81,7 +81,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: device_faker
-          path: module/
+          # 上传 xtask 暂存的新构建产物（含新编译的 zygisk/arm64-v8a.so），
+          # 不能传 module/：那份源码目录里不再跟踪旧 .so，也不会有新 .so。
+          path: output/.temp/release
       
       - name: Upload
         if: github.event_name == 'push'

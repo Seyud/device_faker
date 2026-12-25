@@ -162,9 +162,15 @@ fn build(release: bool, verbose: bool) -> Result<()> {
             so_source.display()
         );
     }
+    // `module/zygisk/` 不再入库（旧二进制曾随 artifact 上传），干净 checkout 里没有这个目录；
+    // fs_extra::file::copy 不会自动建父目录，这里先建好。
+    let so_dest = temp_dir.join("zygisk/arm64-v8a.so");
+    if let Some(parent) = so_dest.parent() {
+        fs::create_dir_all(parent).context("failed to create zygisk directory in build dir")?;
+    }
     file::copy(
         &so_source,
-        temp_dir.join("zygisk/arm64-v8a.so"),
+        &so_dest,
         &file::CopyOptions::new().overwrite(true),
     )
     .context("failed to stage zygisk/arm64-v8a.so")?;
