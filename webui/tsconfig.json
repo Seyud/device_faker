@@ -22,6 +22,7 @@
       "miuix-vue": ["./node_modules/miuix-vue/dist/src/index.d.ts"]
     }
   },
+  "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"] }],
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

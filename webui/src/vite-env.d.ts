@@ -4,17 +4,6 @@
 
 /// <reference types="vite/client" />
 
-declare module '*.vue' {
-  import type { DefineComponent } from 'vue'
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const component: DefineComponent<Record<string, never>, Record<string, never>, any>
-  export default component
-}
-
-// element-plus >= 2.14.0 移除了 style 子路径的 .d.ts（上游变更），
-// 为按需样式导入（message / message-box 等 style/css）补充模块声明
-declare module 'element-plus/es/components/*/style/css'
-
 interface ImportMetaEnv {
   readonly DEV: boolean
   readonly PROD: boolean
@@ -26,10 +15,8 @@ interface ImportMeta {
   readonly env: ImportMetaEnv
 }
 
-// 扩展 Window 接口
-interface Window {
-  ksu?: unknown
-}
+// 仅探测宿主是否提供包信息接口，普通浏览器中该对象可能不存在。
+declare var ksu: { getPackagesInfo?: unknown } | undefined
 
 interface ObjectConstructor {
   hasOwn(o: object, v: PropertyKey): boolean

@@ -31,8 +31,7 @@ export function useAppIcons() {
 
     try {
       // KernelSU 原生图标协议（APK 设备级存在，用 base 名即可）
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (typeof (globalThis as any).ksu?.getPackagesInfo !== 'undefined') {
+      if (typeof globalThis.ksu?.getPackagesInfo !== 'undefined') {
         appIcons.value[packageName] = `ksu://icon/${normalizedPackage}`
         return
       }

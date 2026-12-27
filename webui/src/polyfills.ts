@@ -2,13 +2,13 @@
 // Copyright (c) 2025-2026 Seyud
 // Device Faker: https://github.com/Seyud/device_faker
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-if (!(Object as any).hasOwn) {
+if (!Object.hasOwn) {
   Object.defineProperty(Object, 'hasOwn', {
     value(object: unknown, property: PropertyKey) {
       if (object == null) {
         throw new TypeError('Cannot convert undefined or null to object')
       }
+      // biome-ignore lint/suspicious/noPrototypeBuiltins: 此处实现旧版 WebView 缺少的 Object.hasOwn。
       return Object.prototype.hasOwnProperty.call(Object(object), property)
     },
     configurable: true,
@@ -17,8 +17,7 @@ if (!(Object as any).hasOwn) {
   })
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-if (!(String.prototype as any).replaceAll) {
+if (!('replaceAll' in String.prototype)) {
   Object.defineProperty(String.prototype, 'replaceAll', {
     value(
       this: string,
@@ -41,8 +40,7 @@ if (!(String.prototype as any).replaceAll) {
   })
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-if (!(Array.prototype as any).at) {
+if (!('at' in Array.prototype)) {
   Object.defineProperty(Array.prototype, 'at', {
     value(this: unknown[], index: number) {
       const position = Math.trunc(Number(index)) || 0

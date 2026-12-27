@@ -1,0 +1,99 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["**/*.{js,jsx,ts,tsx,vue}", "!**/auto-imports.d.ts", "!**/components.d.ts"]
+  },
+  "html": {
+    "experimentalFullSupportEnabled": true
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "linter": {
+    "domains": {
+      "vue": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      // 沿用原有 JS、TypeScript 和 Vue 规则范围，无障碍检查另行评估。
+      "a11y": {
+        "preset": "none"
+      },
+      "style": {
+        "noNonNullAssertion": "off",
+        "useVueNextTickPromise": "off",
+        "useVueMultiWordComponentNames": "off",
+        "useTemplate": "warn",
+        "useSpreadOverApply": "warn",
+        "useNodejsImportProtocol": "off",
+        "useConst": "error"
+      },
+      "suspicious": {
+        "useIterableCallbackReturn": {
+          "level": "error",
+          "options": {
+            "checkForEach": false
+          }
+        },
+        "noDebugger": "error",
+        "noVar": "error",
+        "noExplicitAny": "warn",
+        "noEmptyBlockStatements": "error"
+      },
+      "nursery": {
+        "noVueVHtml": "error",
+        "useVueDefaultProp": "warn",
+        "noVueUndeclaredEmits": "warn",
+        "noVueUselessVBind": "warn",
+        "noVueUnusedRefs": "warn",
+        "noVueRequiredPropWithDefault": "warn",
+        "noVueMutatingProps": "error",
+        "noVueSideEffectsInComputed": "error",
+        "useVueValidVModel": "error",
+        "useVueValidVShow": "error",
+        "useVueValidVSlot": "error",
+        "noVueTemplateShadow": "error",
+        "noVueDuplicateVElseIf": "error",
+        "noVueVForTemplateKeyOnChild": "error",
+        "noVueLifecycleAfterAwait": "error",
+        "noVueWatchAfterAwait": "error",
+        "noVueExportInScriptSetup": "error",
+        "useVueComputedPropertyReturn": "error",
+        "useVueValidDefineProps": "error",
+        "useVueValidDefineEmits": "error",
+        "useVueValidDefaultProp": "error",
+        "noVueVTextVHtmlOnComponent": "error"
+      },
+      "security": {
+        "noBlankTarget": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // 旧版 WebView 需要先声明 100vh，再用 100dvh 覆盖。
+      "includes": ["src/App.vue"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noDuplicateProperties": "off"
+          }
+        }
+      }
+    },
+    {
+      // 确认框挂在页面外，需用全局样式覆盖组件库默认值。
+      "includes": ["src/pages/TemplatePage.vue"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "useScopedStyles": "off"
+          },
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    }
+  ]
+}

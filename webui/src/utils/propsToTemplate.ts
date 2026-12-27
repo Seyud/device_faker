@@ -234,7 +234,7 @@ const TOML_FIELD_ORDER = [
   'sdk_int',
 ] as const
 
-// eslint-disable-next-line no-control-regex
+// biome-ignore lint/suspicious/noControlCharactersInRegex: TOML 字符串中的控制字符需要转义。
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
 
 /** 基本字符串（`"..."`）转义。 */
@@ -247,7 +247,7 @@ function escapeBasicString(value: string): string {
       .replace(/\n/g, '\\n')
       .replace(/\f/g, '\\f')
       .replace(/\r/g, '\\r')
-      // eslint-disable-next-line no-control-regex
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: TOML 字符串中的控制字符需要转义。
       .replace(/[\u0000-\u001f\u007f]/g, (char) => {
         return `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`
       })

@@ -20,7 +20,7 @@ const UNSAFE_SELECTOR = /:where\(|:is\(|:not\(/
 export function flexGapFallback(): Plugin {
   return {
     postcssPlugin: 'flex-gap-fallback',
-    Once(root) {
+    Once(root, { Rule }) {
       root.walkRules((rule) => {
         const parent = rule.parent
         if (parent?.type === 'atrule' && /keyframes$/i.test((parent as AtRule).name)) {
@@ -56,41 +56,40 @@ export function flexGapFallback(): Plugin {
           }
         }
 
-        if (!rowGap && !columnGap) {
-          return
-        }
-
         const horizontal = direction.startsWith('row')
         const reversed = direction.endsWith('reverse')
         const mainGap = horizontal ? columnGap : rowGap
         const crossGap = horizontal ? rowGap : columnGap
+        // 换行容器只补行间距，避免把每行的第一个元素推离容器边缘。
+        const value = wraps ? crossGap : mainGap
+        if (!value) return
 
-        const fallbacks: string[] = []
+        const children = wraps ? '> *:not(:last-child)' : '> * + *'
+        let side: string
+        if (wraps) {
+          side = horizontal ? 'bottom' : reversed ? 'left' : 'right'
+        } else {
+          side = horizontal ? (reversed ? 'right' : 'left') : reversed ? 'bottom' : 'top'
+        }
+
+        const fallbacks = []
         for (const selector of rule.selectors) {
           const trimmed = selector.trim()
           if (!trimmed || PSEUDO_ELEMENT.test(trimmed) || UNSAFE_SELECTOR.test(trimmed)) {
             continue
           }
 
-          const base = `html.no-flex-gap ${trimmed}`
-          if (wraps) {
-            // 换行容器里主轴 margin 会把每行第一个元素也推开（单列布局下直接右移溢出），
-            // 所以只补行间距：给除最后一个子元素外的所有子元素加外边距。
-            if (crossGap) {
-              const side = horizontal ? 'bottom' : reversed ? 'left' : 'right'
-              fallbacks.push(`${base} > *:not(:last-child) { margin-${side}: ${crossGap} }`)
-            }
-            continue
-          }
-
-          if (mainGap) {
-            const side = horizontal ? (reversed ? 'right' : 'left') : reversed ? 'bottom' : 'top'
-            fallbacks.push(`${base} > * + * { margin-${side}: ${mainGap} }`)
-          }
+          // 插入 CSS 字符串会丢失来源，Vite 解析资源时需要每条声明的源文件。
+          const fallback = new Rule({
+            selector: `html.no-flex-gap ${trimmed} ${children}`,
+            source: rule.source,
+          })
+          fallback.append({ prop: `margin-${side}`, value, source: rule.source })
+          fallbacks.push(fallback)
         }
 
         if (fallbacks.length > 0) {
-          rule.after(fallbacks.join('\n'))
+          rule.after(fallbacks)
         }
       })
     },

@@ -122,8 +122,7 @@ export function stringifyTemplatesToToml(templates: Record<string, Template>) {
     throw new Error('No valid templates selected')
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return stringifyToml(config as any)
+  return stringifyToml(config)
 }
 
 export async function copyTextToClipboard(text: string) {

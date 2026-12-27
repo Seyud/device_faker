@@ -215,7 +215,7 @@ async function saveTemplate() {
   const template = toTemplate(props.templateData || undefined)
 
   try {
-    if (isRenaming && Object.prototype.hasOwnProperty.call(configStore.getTemplates(), name)) {
+    if (isRenaming && Object.hasOwn(configStore.getTemplates(), name)) {
       await confirmRenameOverwrite(originalTemplateName, name)
       overwriteRenameTarget = true
     }

@@ -402,8 +402,9 @@ body {
   -webkit-backdrop-filter: blur(12px) saturate(120%);
   backdrop-filter: blur(12px) saturate(120%);
   background-color: var(--m-color-window-dimming);
-  padding: calc(12px + var(--safe-area-inset-top, 0px)) calc(12px + var(--safe-area-inset-right, 0px))
-    calc(12px + var(--safe-area-inset-bottom, 0px)) calc(12px + var(--safe-area-inset-left, 0px));
+  padding: calc(12px + var(--safe-area-inset-top, 0px))
+    calc(12px + var(--safe-area-inset-right, 0px)) calc(12px + var(--safe-area-inset-bottom, 0px))
+    calc(12px + var(--safe-area-inset-left, 0px));
   opacity: 1 !important;
   transition:
     background-color 0.18s ease,

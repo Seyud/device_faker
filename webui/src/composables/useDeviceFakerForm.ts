@@ -133,7 +133,7 @@ export function formDataToTemplate(formData: DeviceFakerFormData, base?: Templat
 
   if (formData.sdk_int) {
     const sdkInt = Number(formData.sdk_int)
-    if (!isNaN(sdkInt)) {
+    if (!Number.isNaN(sdkInt)) {
       template.sdk_int = sdkInt
     } else {
       delete template.sdk_int

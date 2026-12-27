@@ -112,7 +112,7 @@ export function usePageSwipe(opts: {
   }
 
   function getTrack(): HTMLElement | null {
-    if (trackCache && trackCache.isConnected) return trackCache
+    if (trackCache?.isConnected) return trackCache
     const stage = pageStageRef.value
     if (!stage) return null
     trackCache = stage.querySelector('.page-track') as HTMLElement | null

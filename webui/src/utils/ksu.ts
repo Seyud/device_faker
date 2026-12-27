@@ -276,7 +276,7 @@ async function writeFileViaShell(path: string, content: string): Promise<void> {
   try {
     await execCommand(script)
   } catch (err) {
-    await execCommand(`rm -f '${tempPath}'`).catch(() => {})
+    await execCommand(`rm -f '${tempPath}'`).catch(() => undefined)
     throw err
   }
 }
@@ -359,8 +359,7 @@ async function fetchPackageInfos(packageNames: string[]): Promise<KernelSUPackag
     return []
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if (typeof (globalThis as any).ksu?.getPackagesInfo === 'undefined') {
+  if (typeof globalThis.ksu?.getPackagesInfo === 'undefined') {
     return []
   }
 
@@ -420,8 +419,7 @@ async function getUserIds(): Promise<number[]> {
     const output = await execCommand('pm list users')
     const ids: number[] = []
     const regex = /UserInfo\{(\d+):/g
-    let match: RegExpExecArray | null
-    while ((match = regex.exec(output)) !== null) {
+    for (const match of output.matchAll(regex)) {
       ids.push(Number(match[1]))
     }
     cachedUserIds = ids.length > 0 ? ids : [0]

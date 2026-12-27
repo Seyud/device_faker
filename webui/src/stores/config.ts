@@ -123,8 +123,7 @@ export const useConfigStore = defineStore('config', () => {
     error.value = null
     try {
       const configToSave = sanitizeConfigForSave(config.value)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let content = stringifyToml(configToSave as any)
+      let content = stringifyToml(configToSave)
       if (!content || content.trim().length === 0) {
         // 空配置也需保持文件非空（写后校验与下次加载都按内容非空判断），用注释占位，不写任何键
         content = '# 空配置，全部使用模块默认值\n'
@@ -302,10 +301,7 @@ export const useConfigStore = defineStore('config', () => {
       return
     }
 
-    if (
-      !options?.overwrite &&
-      Object.prototype.hasOwnProperty.call(config.value.templates, targetName)
-    ) {
+    if (!options?.overwrite && Object.hasOwn(config.value.templates, targetName)) {
       throw new Error(`Template "${targetName}" already exists`)
     }
 

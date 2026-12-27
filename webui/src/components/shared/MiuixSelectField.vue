@@ -20,18 +20,18 @@
   />
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string | number">
 import { computed } from 'vue'
 import { MiuixDropdownPreference } from 'miuix-vue'
 
 interface SelectOption {
   label: string
-  value: string | number
+  value: T
 }
 
 const props = defineProps<{
-  modelValue: string | number
-  options: SelectOption[]
+  modelValue: T
+  options: readonly SelectOption[]
   ariaLabel?: string
   title?: string
   summary?: string
@@ -39,13 +39,13 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [string | number]
-  change: [string | number]
+  'update:modelValue': [T]
+  change: [T]
 }>()
 
 const selectedIndex = computed(() => {
   const index = props.options.findIndex((option) => option.value === props.modelValue)
-  return index < 0 ? 0 : index
+  return Math.max(0, index)
 })
 
 const items = computed(() => props.options.map((option) => ({ text: option.label })))

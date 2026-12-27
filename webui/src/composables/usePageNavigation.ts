@@ -150,18 +150,18 @@ export function usePageNavigation(opts?: {
 
   function warmPage(pageId: PageId, options: { includeAppData?: boolean } = {}) {
     if (pageId === 'apps') {
-      void preloadAppsPage().catch(() => {})
+      void preloadAppsPage().catch(() => undefined)
       if (options.includeAppData) {
         void appsStore.ensureUserAppsLoaded()
       }
       return
     }
     if (pageId === 'templates') {
-      void preloadTemplatePage().catch(() => {})
+      void preloadTemplatePage().catch(() => undefined)
       return
     }
     if (pageId === 'settings') {
-      void preloadSettingsPage().catch(() => {})
+      void preloadSettingsPage().catch(() => undefined)
     }
   }
 

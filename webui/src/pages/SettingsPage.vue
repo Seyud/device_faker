@@ -16,7 +16,7 @@
         :summary="t('settings.display.theme.desc')"
         :options="themeOptions"
         :aria-label="t('settings.display.theme.label')"
-        @change="onThemeChange"
+        @change="settingsStore.setTheme"
       />
       <MiuixSelectField
         v-model="currentLanguage"
@@ -24,7 +24,7 @@
         :summary="t('settings.display.language.desc')"
         :options="languageOptions"
         :aria-label="t('settings.display.language.label')"
-        @change="onLanguageChange"
+        @change="settingsStore.setLanguage"
       />
       <MiuixBasicComponent
         :title="t('settings.display.floating_nav.label')"
@@ -145,30 +145,28 @@ const convertedTemplate = ref<Template | null>(null)
 const convertedTemplateName = ref('')
 const convertedContent = ref('')
 
-function onThemeChange(value: string | number) {
-  settingsStore.setTheme(value as 'system' | 'light' | 'dark')
-}
-
-function onLanguageChange(value: string | number) {
-  settingsStore.setLanguage(value as 'system' | 'zh' | 'en' | 'tr')
-}
-
 function onFloatingNavChange(value: boolean) {
   settingsStore.setFloatingNav(value)
 }
 
-const themeOptions = computed(() => [
-  { value: 'system', label: t('settings.display.theme.system') },
-  { value: 'light', label: t('settings.display.theme.light') },
-  { value: 'dark', label: t('settings.display.theme.dark') },
-])
+const themeOptions = computed(
+  () =>
+    [
+      { value: 'system', label: t('settings.display.theme.system') },
+      { value: 'light', label: t('settings.display.theme.light') },
+      { value: 'dark', label: t('settings.display.theme.dark') },
+    ] as const
+)
 
-const languageOptions = computed(() => [
-  { value: 'system', label: t('settings.display.language.system') },
-  { value: 'zh', label: t('settings.display.language.zh') },
-  { value: 'en', label: t('settings.display.language.en') },
-  { value: 'tr', label: t('settings.display.language.tr') },
-])
+const languageOptions = computed(
+  () =>
+    [
+      { value: 'system', label: t('settings.display.language.system') },
+      { value: 'zh', label: t('settings.display.language.zh') },
+      { value: 'en', label: t('settings.display.language.en') },
+      { value: 'tr', label: t('settings.display.language.tr') },
+    ] as const
+)
 
 async function onDebugChange(value: boolean) {
   configStore.config.debug = value
