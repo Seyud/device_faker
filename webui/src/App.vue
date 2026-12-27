@@ -8,10 +8,19 @@
   <div :class="['app-container', { dark: isDark }]">
     <MiuixTopAppBar :large="false" title="Device Faker" class="app-top-bar">
       <template #actions>
-        <!-- 主页的 hero 卡里已经有版本号，顶栏不重复显示；其它页照旧放右上角 -->
-        <MiuixText v-if="nav.activePage.value !== 'home'" type="footnote2" class="app-version">
-          {{ nav.versionDisplay.value }}
-        </MiuixText>
+        <!-- 主页的 hero 卡里已经有版本号，顶栏不重复显示；其它页照旧放右上角（多行显示，避免压到居中标题） -->
+        <div v-if="nav.activePage.value !== 'home'" class="app-version">
+          <MiuixText type="footnote2" class="app-version-main">
+            {{ nav.versionMainDisplay.value }}
+          </MiuixText>
+          <MiuixText
+            v-if="nav.versionBuildDisplay.value"
+            type="footnote2"
+            class="app-version-build"
+          >
+            {{ nav.versionBuildDisplay.value }}
+          </MiuixText>
+        </div>
       </template>
     </MiuixTopAppBar>
 
@@ -250,9 +259,21 @@ onUnmounted(() => {
   flex: none;
 }
 
+/* actions 是绝对定位浮层（自带 16px 右内边距，高 52px）。版本拆成主版本号 + 构建号多行右对齐，
+   并整体限宽 28vw：长构建号在限宽内自动折行，不会向左延伸盖住居中标题。 */
 .app-version {
-  padding-right: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 28vw;
+  min-width: 0;
+  line-height: 1.25;
+  text-align: right;
   color: var(--m-color-on-surface-variant-summary);
+}
+
+.app-version-build {
+  overflow-wrap: anywhere;
 }
 
 .main-content {

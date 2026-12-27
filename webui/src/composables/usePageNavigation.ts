@@ -120,9 +120,17 @@ export function usePageNavigation(opts?: {
     },
   ])
   const activePageIndex = computed(() => PAGE_INDEX_BY_ID[activePage.value])
-  const versionDisplay = computed(() =>
-    configStore.moduleMetaReady && configStore.moduleVersion ? configStore.moduleVersion : '--'
-  )
+  const versionMainDisplay = computed(() => {
+    if (!configStore.moduleMetaReady || !configStore.moduleVersion) return '--'
+    const v = configStore.moduleVersion
+    const idx = v.indexOf('(')
+    return (idx > 0 ? v.substring(0, idx).trim() : v) || '--'
+  })
+  const versionBuildDisplay = computed(() => {
+    if (!configStore.moduleMetaReady || !configStore.moduleVersion) return ''
+    const match = configStore.moduleVersion.match(/\((.+)\)/)
+    return match ? match[1].trim() : ''
+  })
 
   function markPageAsRendered(pageId: PageId) {
     if (renderedPageIds.value.includes(pageId)) return
@@ -258,7 +266,8 @@ export function usePageNavigation(opts?: {
     pages,
     pageStageWidth,
     renderedPageIds,
-    versionDisplay,
+    versionMainDisplay,
+    versionBuildDisplay,
     shouldRenderPage,
     setActivePage,
     setActivePageSilent,
